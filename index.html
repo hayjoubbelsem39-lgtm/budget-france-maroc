@@ -228,11 +228,14 @@ function famt(f,ym){
  if(f.pay!=='due')return a/DIV[fq];
  return payMonths(f).includes(m)?a:0;
 }
+// Convertit le montant d'une ligne fixe dans la devise voulue, avec son propre taux si elle en a un.
+function fconv(f,a,to){const from=f.cur||CUR[f.country];if(from===to)return a;const r=+f.rate||S.prefs.rate;return from==='EUR'?a*r:a/r}
 const isOff=f=>(+f.amount>0)&&famt(f,S.month)===0;
 const mlist=ms=>{const m=[...ms].sort((a,b)=>a-b),run=m.length>2&&m.every((x,i)=>!i||x===m[i-1]+1);return run?MN[m[0]-1]+' à '+MN[m.at(-1)-1]:m.map(x=>MN[x-1]).join(', ')};
 const ymName=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})};
 function fsum(f){
- const p=[],fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0;
+ const p=[],fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0,home=CUR[f.country];
+ if(cur!==home)p.push(`${fmt(a,cur)} → <b>${fmt(fconv(f,a,home),home)}</b> (1 € = ${String(+f.rate||S.prefs.rate).replace('.',',')} MAD)`);
  if(fq!=='m'){
   if(f.pay==='due')p.push(`${fmt(a,cur)} par ${PER[fq]}, compté en ${mlist(payMonths(f))}`);
   else p.push(`${fmt(a,cur)} par ${PER[fq]} → <b>${fmt(a/DIV[fq],cur)} par mois</b>`);
@@ -244,7 +247,7 @@ function fsum(f){
 }
 function country(c){
  const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
- const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+conv(famt(f,S.month),f.cur||cur,cur),0);
+ const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+fconv(f,famt(f,S.month),cur),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
  for(const t of monthTx())if(t.country===c){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
  return{cur,rev,fix,dep,rest:rev-fix-dep};
@@ -310,7 +313,11 @@ const color=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return P
 function optHTML(id,f){
  const fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0,I=esc(id);
  const btn=(attr,val,cur0,txt)=>`<button data-${attr}="${I}" data-val="${val}" aria-pressed="${cur0===val}">${txt}</button>`;
- let h=`<div class="lbl">Je ${f.kind==='rev'?'reçois':'paie'} ce montant</div>
+ const home=CUR[f.country],oth=home==='EUR'?'MAD':'EUR';
+ let h=`<div class="lbl">Montant saisi en</div>
+  <div class="opts">${btn('fcur',home,cur,home==='EUR'?'€ (euros)':'MAD (dirhams)')}${btn('fcur',oth,cur,oth==='EUR'?'€ (euros)':'MAD (dirhams)')}</div>`;
+ if(cur!==home)h+=`<label>Taux de change pour cette ligne (1 € = … MAD)<input type="number" step="0.0001" min="0" inputmode="decimal" data-fid="${I}" data-f="rate" value="${+f.rate||''}" placeholder="${S.prefs.rate} (taux de l'appli)"></label>`;
+ h+=`<div class="lbl">Je ${f.kind==='rev'?'reçois':'paie'} ce montant</div>
   <div class="opts">${btn('ffreq','m',fq,'Chaque mois')}${btn('ffreq','q',fq,'Chaque trimestre')}${btn('ffreq','y',fq,'Chaque année')}</div>`;
  if(fq!=='m'){
   const pay=f.pay==='due'?'due':'smooth';
@@ -334,8 +341,10 @@ $('countries').addEventListener('click',e=>{
  const o=e.target.closest('[data-open]'),a=e.target.closest('[data-fadd]'),d=e.target.closest('[data-fdel]');
  const op=e.target.closest('[data-fopt]'),fm=e.target.closest('[data-fm]'),cl=e.target.closest('[data-fclr]');
  const ff=e.target.closest('[data-ffreq]'),fp=e.target.closest('[data-fpay]'),pc=e.target.closest('[data-pcur]');
+ const fc=e.target.closest('[data-fcur]');
  if(pc){S.prefs.proCur=pc.dataset.pcur;savePrefs();render();return}
  const redraw=(id,sel)=>{const f=S.fixed.get(id);const man=e.target.closest('.manage');man.innerHTML=manageHTML(f.country);render();man.querySelector(sel)?.focus()};
+ if(fc){const id=fc.dataset.fcur,f={...S.fixed.get(id)};f.cur=fc.dataset.val;if(f.cur===CUR[f.country])delete f.rate;put('fixed',id,f);redraw(id,`[data-fcur="${id}"][data-val="${f.cur}"]`);return}
  if(op){const id=op.dataset.fopt;S.opt[id]=!S.opt[id];redraw(id,`[data-fopt="${id}"]`)}
  if(ff){const id=ff.dataset.ffreq,f={...S.fixed.get(id)},v=ff.dataset.val;if((f.freq||'m')!==v){if(v==='m')delete f.freq;else f.freq=v;delete f.months;delete f.pay;put('fixed',id,f)}redraw(id,`[data-ffreq="${id}"][data-val="${v}"]`)}
  if(fp){const id=fp.dataset.fpay,f={...S.fixed.get(id)},v=fp.dataset.val;if(v==='due')f.pay='due';else delete f.pay;delete f.months;put('fixed',id,f);redraw(id,`[data-fpay="${id}"][data-val="${v}"]`)}
@@ -350,6 +359,7 @@ $('countries').addEventListener('input',e=>{
  const id=e.target.dataset.fid;if(!id)return;const f={...S.fixed.get(id)};
  const k=e.target.dataset.f;
  if(k==='start'||k==='end'){if(e.target.value)f[k]=e.target.value;else delete f[k]}
+ else if(k==='rate'){const r=parseFloat(e.target.value);if(r>0)f.rate=r;else delete f.rate}
  else f[k]=k==='amount'?(parseFloat(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
  const sm=e.target.closest('.fxi')?.querySelector('.fsum');if(sm)sm.innerHTML=fsum(f);
