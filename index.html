@@ -39,7 +39,7 @@ header{padding-top:calc(14px + env(safe-area-inset-top))}
 .big small{font-size:14px;color:#ffffffb3;font-weight:500}
 .big .num{font-size:clamp(46px,12vw,80px);line-height:1;margin-top:4px}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
-.duo>div{background:#ffffff12;border-radius:18px;padding:12px 14px;backdrop-filter:blur(8px)}
+.duo>div{background:#232329;border-radius:18px;padding:12px 14px;backdrop-filter:blur(8px)}
 .duo span{font-size:14px;color:#ffffffb3;font-weight:500}
 .duo .num{font-size:clamp(26px,7.5vw,48px);line-height:1.05;margin-top:2px;white-space:nowrap}
 .duo .num small{font-size:.5em;font-weight:700;margin-left:4px;color:#fff;opacity:.85}
@@ -273,7 +273,8 @@ function render(){
  $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
- $('kSol').hidden=!pro;$('kDuo').hidden=pro;
+ $('kSol').hidden=!pro;$('kDuo').hidden=pro;$('kSplit').hidden=!pro;
+ document.querySelector('.hero .seg').hidden=!pro;
  if(pro){
   $('kLbl').textContent='Résultat de la société ce mois';
   $('kSol').textContent=fmt(conv(so.rest,so.cur,v),v);
@@ -282,7 +283,7 @@ function render(){
   $('kLbl').textContent='Il te reste ce mois';
   const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'?0:2,maximumFractionDigits:c==='MAD'?0:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
   big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
-  $('kSplit').innerHTML=`<span>Total tout compris<b>≈ ${fmt(conv(fr.rest,'EUR',v)+conv(ma.rest,'MAD',v),v)}</b></span>`;
+  $('kSplit').innerHTML='';
  }
 
  // cartes pays (on ne redessine pas une carte dont un champ a le focus)
@@ -434,7 +435,11 @@ $('bkLoad').onchange=async e=>{
 // ---------- démarrage ----------
 lsLoad();setCountry('FR');$('date').value=today();chips();render();
 navigator.storage?.persist?.().catch(()=>{});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
+ // Quand une nouvelle version prend la main, on recharge une fois pour l'afficher.
+ let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded){reloaded=true;location.reload()}});
+}
 addEventListener('storage',e=>{if(e.key===LS){lsLoad();chips();render()}});
 }
 </script>
