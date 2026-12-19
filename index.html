@@ -38,6 +38,12 @@ header{padding-top:calc(14px + env(safe-area-inset-top))}
 .big{margin-top:26px}
 .big small{font-size:14px;color:#ffffffb3;font-weight:500}
 .big .num{font-size:clamp(46px,12vw,80px);line-height:1;margin-top:4px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.duo>div{background:#ffffff12;border-radius:18px;padding:12px 14px;backdrop-filter:blur(8px)}
+.duo span{font-size:14px;color:#ffffffb3;font-weight:500}
+.duo .num{font-size:clamp(26px,7.5vw,48px);line-height:1.05;margin-top:2px;white-space:nowrap}
+.duo .num small{font-size:.5em;font-weight:700;margin-left:4px;color:#fff;opacity:.85}
+.duo .neg{color:#ff8fa3}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .pills span{background:#26262bcc;backdrop-filter:blur(8px);border-radius:14px;padding:8px 12px;font-size:14px;color:#ffffffb3}
 .pills b{color:#fff;font-weight:700;margin-left:4px}
@@ -144,6 +150,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
   <div class="big">
    <small id="kLbl">Il te reste ce mois</small>
    <div class="num" id="kSol">–</div>
+   <div class="duo" id="kDuo"><div><span>France</span><div class="num" id="kFR">–</div></div><div><span>Maroc</span><div class="num" id="kMA">–</div></div></div>
    <div class="pills" id="kSplit"></div>
   </div>
  </div>
@@ -266,14 +273,16 @@ function render(){
  $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
+ $('kSol').hidden=!pro;$('kDuo').hidden=pro;
  if(pro){
   $('kLbl').textContent='Résultat de la société ce mois';
   $('kSol').textContent=fmt(conv(so.rest,so.cur,v),v);
   $('kSplit').innerHTML=`<span>Recettes<b>${fmt(so.rev,so.cur)}</b></span><span>Charges<b>${fmt(so.fix+so.dep,so.cur)}</b></span>`;
  }else{
   $('kLbl').textContent='Il te reste ce mois';
-  $('kSol').textContent=fmt(conv(fr.rest,'EUR',v)+conv(ma.rest,'MAD',v),v);
-  $('kSplit').innerHTML=`<span>France<b class="${fr.rest<0?'neg':''}">${fmt(fr.rest,'EUR')}</b></span><span>Maroc<b class="${ma.rest<0?'neg':''}">${fmt(ma.rest,'MAD')}</b></span>`;
+  const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'?0:2,maximumFractionDigits:c==='MAD'?0:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
+  big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
+  $('kSplit').innerHTML=`<span>Total tout compris<b>≈ ${fmt(conv(fr.rest,'EUR',v)+conv(ma.rest,'MAD',v),v)}</b></span>`;
  }
 
  // cartes pays (on ne redessine pas une carte dont un champ a le focus)
