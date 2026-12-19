@@ -160,7 +160,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
  <section class="card add">
   <h2 id="addTitle">Noter une dépense</h2>
   <div class="pick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
-  <div class="amtrow"><input id="amt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
+  <div class="amtrow"><input id="amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
   <div class="chips" id="chips"></div>
   <input id="what" type="text" maxlength="40" placeholder="Ou écris : pharmacie, cadeau…" aria-label="Quoi">
   <div class="more">Date <input id="date" type="date" aria-label="Date"></div>
@@ -177,7 +177,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 </main>
 
 <footer class="wrap note" style="max-width:880px">
- <label class="rate">Taux : 1 € = <input id="rate" type="number" step="0.01" min="0.01" inputmode="decimal"> MAD</label>
+ <label class="rate">Taux : 1 € = <input id="rate" type="text" inputmode="decimal" autocomplete="off"> MAD</label>
  <div class="bk"><button id="bkSave">Sauvegarder mes données</button><label>Restaurer une sauvegarde<input id="bkLoad" type="file" accept=".json,application/json" hidden></label></div>
  <div id="status" style="margin-top:8px"></div>
 </footer>
@@ -219,7 +219,8 @@ function savePrefs(){lsSave()}
 function status(t){$('status').textContent=t}
 
 // ---------- calculs ----------
-const fmt=(v,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:c==='MAD'?0:2}).format(v);
+const num=v=>parseFloat(String(v??'').replace(/[\s\u00a0\u202f]/g,'').replace(',','.'));
+const fmt=(v,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,minimumFractionDigits:c==='MAD'&&Math.abs(v-Math.round(v))<0.005?0:2,maximumFractionDigits:2}).format(v);
 const conv=(a,from,to)=>from===to?a:from==='EUR'?a*S.prefs.rate:a/S.prefs.rate;
 const monthTx=()=>[...S.tx].map(([id,t])=>({id,...t})).filter(t=>t.date&&t.date.startsWith(S.month));
 const MN=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
@@ -267,7 +268,7 @@ function render(){
  const mname=new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
  $('mlabel').textContent=mname;
  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
- if(document.activeElement!==$('rate'))$('rate').value=S.prefs.rate;
+ if(document.activeElement!==$('rate'))$('rate').value=String(S.prefs.rate).replace('.',',');
  const pro=isPro();
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===(pro?'pro':'perso')));
  $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
@@ -281,7 +282,7 @@ function render(){
   $('kSplit').innerHTML=`<span>Recettes<b>${fmt(so.rev,so.cur)}</b></span><span>Charges<b>${fmt(so.fix+so.dep,so.cur)}</b></span>`;
  }else{
   $('kLbl').textContent='Il te reste ce mois';
-  const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'?0:2,maximumFractionDigits:c==='MAD'?0:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
+  const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'&&Math.abs(n-Math.round(n))<0.005?0:2,maximumFractionDigits:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
   big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
   $('kSplit').innerHTML='';
  }
@@ -326,7 +327,7 @@ function optHTML(id,f){
  const home=CUR[f.country],oth=home==='EUR'?'MAD':'EUR';
  let h=`<div class="lbl">Montant saisi en</div>
   <div class="opts">${btn('fcur',home,cur,home==='EUR'?'€ (euros)':'MAD (dirhams)')}${btn('fcur',oth,cur,oth==='EUR'?'€ (euros)':'MAD (dirhams)')}</div>`;
- if(cur!==home)h+=`<label>Taux de change pour cette ligne (1 € = … MAD)<input type="number" step="0.0001" min="0" inputmode="decimal" data-fid="${I}" data-f="rate" value="${+f.rate||''}" placeholder="${S.prefs.rate} (taux de l'appli)"></label>`;
+ if(cur!==home)h+=`<label>Taux de change pour cette ligne (1 € = … MAD)<input type="text" inputmode="decimal" autocomplete="off" data-fid="${I}" data-f="rate" value="${f.rate?String(f.rate).replace('.',','):''}" placeholder="${S.prefs.rate} (taux de l'appli)"></label>`;
  h+=`<div class="lbl">Je ${f.kind==='rev'?'reçois':'paie'} ce montant</div>
   <div class="opts">${btn('ffreq','m',fq,'Chaque mois')}${btn('ffreq','q',fq,'Chaque trimestre')}${btn('ffreq','y',fq,'Chaque année')}</div>`;
  if(fq!=='m'){
@@ -341,7 +342,7 @@ function optHTML(id,f){
 }
 function manageHTML(c){
  const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0))
-  .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+f.amount||''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
+  .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="text" inputmode="decimal" autocomplete="off" value="${+f.amount?String(f.amount).replace('.',','):''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
    <button class="fsum" data-fopt="${esc(id)}" data-sum="${esc(id)}" aria-expanded="${!!S.opt[id]}">${fsum(f)}</button>
    ${S.opt[id]?optHTML(id,f):''}</div>`).join('');
  return `<h3>${c==='PRO'?'Recettes':'Revenus'}</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter ${c==='PRO'?'une recette':'un revenu'}</button>
@@ -369,8 +370,8 @@ $('countries').addEventListener('input',e=>{
  const id=e.target.dataset.fid;if(!id)return;const f={...S.fixed.get(id)};
  const k=e.target.dataset.f;
  if(k==='start'||k==='end'){if(e.target.value)f[k]=e.target.value;else delete f[k]}
- else if(k==='rate'){const r=parseFloat(e.target.value);if(r>0)f.rate=r;else delete f.rate}
- else f[k]=k==='amount'?(parseFloat(e.target.value)||0):e.target.value;
+ else if(k==='rate'){const r=num(e.target.value);if(r>0)f.rate=r;else delete f.rate}
+ else f[k]=k==='amount'?(num(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
  const sm=e.target.closest('.fxi')?.querySelector('.fsum');if(sm)sm.innerHTML=fsum(f);
  e.target.closest('.fxi')?.classList.toggle('off',isOff(f));
@@ -389,7 +390,7 @@ document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>setCountry(b.
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;S.what=S.what===b.dataset.k?'':b.dataset.k;$('what').value='';chips()});
 $('what').addEventListener('input',()=>{S.what='';chips()});
 function add(){
- const amount=parseFloat($('amt').value);
+ const amount=num($('amt').value);
  if(!(amount>0)){$('amt').focus();return}
  const cat=$('what').value.trim()||S.what||'Autre',date=$('date').value||today();
  const c=curCountry();
@@ -408,7 +409,7 @@ $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
 $('palBtn').onclick=()=>{const p=$('palette');p.hidden=!p.hidden;$('palBtn').setAttribute('aria-expanded',!p.hidden)};
 $('sw').addEventListener('click',e=>{const b=e.target.closest('[data-col]');if(!b)return;S.prefs.color=b.dataset.col;savePrefs();render()});
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.prefs.view=b.dataset.v;savePrefs();render()});
-$('rate').addEventListener('input',()=>{const r=parseFloat($('rate').value);if(r>0){S.prefs.rate=r;savePrefs();render()}});
+$('rate').addEventListener('input',()=>{const r=num($('rate').value);if(r>0){S.prefs.rate=r;savePrefs();render()}});
 
 // ---------- toast ----------
 let tT,undo=null;

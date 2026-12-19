@@ -1,5 +1,5 @@
 // Garde l'appli disponible sans internet.
-const CACHE = 'budget-v6';
+const CACHE = 'budget-v7';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
