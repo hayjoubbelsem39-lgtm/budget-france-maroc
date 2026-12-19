@@ -81,7 +81,19 @@ input::-webkit-inner-spin-button{appearance:none;margin:0}input[type=number]{-mo
 .link{border:0;background:none;color:var(--acc2);font-weight:600;padding:10px 0 0;min-height:44px}
 .manage{margin-top:8px;padding-top:4px}
 .manage h3{font-size:13px;margin:12px 0 6px;color:var(--mute);font-weight:600}
-.fx{display:grid;grid-template-columns:minmax(0,1fr) 7em 44px;gap:6px;margin-bottom:6px}
+.fxi{margin-bottom:10px}
+.fx{display:grid;grid-template-columns:minmax(0,1fr) 7em 44px;gap:6px}
+.fxi.off .fx input{opacity:.5}
+.fsum{border:0;background:none;color:var(--mute);font-size:13px;padding:2px 4px;text-align:left;min-height:36px;width:100%}
+.fsum b{color:var(--acc2);font-weight:600}
+.fopt{background:var(--soft);border-radius:14px;padding:12px;display:grid;gap:10px}
+.fopt label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.fopt input{background:var(--card);min-height:44px}
+.fopt .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.mths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.mths button{min-height:40px;border:0;border-radius:10px;background:var(--card);font-size:13px;color:var(--mute);padding:0}
+.mths button[aria-pressed=true]{background:var(--acc);color:var(--acct,#fff);font-weight:600}
+.fopt .clr{border:0;background:none;color:var(--acc2);font-weight:600;font-size:13px;justify-self:start;min-height:36px;padding:0}
 .fx input{min-height:44px;padding:0 12px}
 .fx button{border:0;background:none;color:var(--mute);border-radius:12px;min-height:44px}
 .addfx{border:1.5px dashed var(--line);background:none;border-radius:14px;min-height:44px;width:100%;color:var(--mute);font-weight:500}
@@ -172,7 +184,7 @@ function applyColor(){
  if(c.dk)r.setProperty('--acc',`light-dark(${c.a},${c.dk})`),r.setProperty('--acct','light-dark(#fff,#111114)');
  $('sw').innerHTML=COLORS.map(x=>`<button data-col="${x.n}" aria-pressed="${x===c}"><i style="background:${x.a}"></i>${x.n}</button>`).join('');
 }
-const S={tx:new Map(),fixed:new Map(),prefs:{rate:10.8,view:'EUR'},month:today().slice(0,7),country:'FR',what:'',open:{FR:false,MA:false}};
+const S={tx:new Map(),fixed:new Map(),prefs:{rate:10.8,view:'EUR'},month:today().slice(0,7),country:'FR',what:'',open:{FR:false,MA:false},opt:{}};
 let db=null,base=null,local=false;
 
 // ---------- stockage (sur le téléphone) ----------
@@ -188,8 +200,20 @@ function status(t){$('status').textContent=t}
 const fmt=(v,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:c==='MAD'?0:2}).format(v);
 const conv=(a,from,to)=>from===to?a:from==='EUR'?a*S.prefs.rate:a/S.prefs.rate;
 const monthTx=()=>[...S.tx].map(([id,t])=>({id,...t})).filter(t=>t.date&&t.date.startsWith(S.month));
+const MN=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+function active(f,ym){if(f.start&&ym<f.start)return false;if(f.end&&ym>f.end)return false;if(f.months&&f.months.length<12&&!f.months.includes(+ym.slice(5)))return false;return true}
+const ymName=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})};
+function fsum(f){
+ const p=[];
+ if(f.months&&f.months.length<12){const m=[...f.months].sort((a,b)=>a-b),run=m.every((x,i)=>!i||x===m[i-1]+1);
+  p.push(m.length?m.length+' mois sur 12'+(run&&m.length>1?' ('+MN[m[0]-1]+' à '+MN[m.at(-1)-1]+')':' ('+m.map(x=>MN[x-1]).join(', ')+')'):'aucun mois')}
+ if(f.start)p.push('à partir de '+ymName(f.start));
+ if(f.end)p.push("jusqu'en "+ymName(f.end));
+ const done=f.end&&S.month>f.end;
+ return (done?'<b>Terminé</b> · ':'')+(p.length?esc(p.join(' · ')):'Tous les mois')+' ▾';
+}
 function country(c){
- const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
+ const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c&&active(f,S.month));
  const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+(+f.amount||0),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
  for(const t of monthTx())if(t.country===c){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
@@ -242,20 +266,37 @@ const PAL=['#ff5b2e','#2f6bff','#12a36b','#a855f7','#f59e0b','#0ea5b7','#e11d74'
 const color=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return PAL[h%PAL.length]};
 function manageHTML(c){
  const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0))
-  .map(([id,f])=>`<div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${k==='rev'?'Salaire…':'Loyer, assurance…'}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+f.amount||''}" placeholder="${CUR[c]==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>`).join('');
- return `<h3>Revenus chaque mois</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter un revenu</button>
-  <h3>Charges fixes chaque mois</h3>${list('dep')}<button class="addfx" data-fadd="dep" data-c="${c}">+ Ajouter une charge fixe</button>`;
+  .map(([id,f])=>`<div class="fxi${active(f,S.month)?'':' off'}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${k==='rev'?'Salaire…':'Loyer, assurance…'}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+f.amount||''}" placeholder="${CUR[c]==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
+   <button class="fsum" data-fopt="${esc(id)}" data-sum="${esc(id)}" aria-expanded="${!!S.opt[id]}">${fsum(f)}</button>
+   ${S.opt[id]?`<div class="fopt">
+    <div class="two"><label>Commence en<input type="month" data-fid="${esc(id)}" data-f="start" value="${esc(f.start||'')}"></label><label>Se termine en<input type="month" data-fid="${esc(id)}" data-f="end" value="${esc(f.end||'')}"></label></div>
+    <label>Mois concernés chaque année</label>
+    <div class="mths">${MN.map((n,i)=>`<button data-fm="${esc(id)}" data-m="${i+1}" aria-pressed="${!f.months||f.months.includes(i+1)}">${n}</button>`).join('')}</div>
+    ${f.start||f.end||(f.months&&f.months.length<12)?`<button class="clr" data-fclr="${esc(id)}">Remettre sur tous les mois</button>`:''}
+   </div>`:''}</div>`).join('');
+ return `<h3>Revenus</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter un revenu</button>
+  <h3>Charges fixes</h3>${list('dep')}<button class="addfx" data-fadd="dep" data-c="${c}">+ Ajouter une charge fixe</button>`;
 }
 $('countries').addEventListener('click',e=>{
  const o=e.target.closest('[data-open]'),a=e.target.closest('[data-fadd]'),d=e.target.closest('[data-fdel]');
+ const op=e.target.closest('[data-fopt]'),fm=e.target.closest('[data-fm]'),cl=e.target.closest('[data-fclr]');
+ const redraw=(id,sel)=>{const f=S.fixed.get(id);const man=e.target.closest('.manage');man.innerHTML=manageHTML(f.country);render();man.querySelector(sel)?.focus()};
+ if(op){const id=op.dataset.fopt;S.opt[id]=!S.opt[id];redraw(id,`[data-fopt="${id}"]`)}
+ if(fm){const id=fm.dataset.fm,m=+fm.dataset.m,f={...S.fixed.get(id)};let ms=f.months?[...f.months]:[1,2,3,4,5,6,7,8,9,10,11,12];
+  ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b)=>a-b);if(ms.length===12)delete f.months;else f.months=ms;put('fixed',id,f);redraw(id,`[data-fm="${id}"][data-m="${m}"]`)}
+ if(cl){const id=cl.dataset.fclr,f={...S.fixed.get(id)};delete f.start;delete f.end;delete f.months;put('fixed',id,f);redraw(id,`[data-fopt="${id}"]`)}
  if(o){const c=o.dataset.open;S.open[c]=!S.open[c];render()}
  if(a){const c=a.dataset.c,id=uid();put('fixed',id,{country:c,kind:a.dataset.fadd,name:'',amount:0,ts:Date.now()});const man=a.closest('.manage');man.innerHTML=manageHTML(c);render();man.querySelector(`[data-fid="${id}"]`)?.focus()}
  if(d){const id=d.dataset.fdel,f=S.fixed.get(id);put('fixed',id,null);const man=d.closest('.manage');man.innerHTML=manageHTML(f.country);render();toast('Ligne supprimée',()=>{put('fixed',id,f);man.innerHTML=manageHTML(f.country);render()})}
 });
 $('countries').addEventListener('input',e=>{
  const id=e.target.dataset.fid;if(!id)return;const f={...S.fixed.get(id)};
- f[e.target.dataset.f]=e.target.dataset.f==='amount'?(parseFloat(e.target.value)||0):e.target.value;
+ const k=e.target.dataset.f;
+ if(k==='start'||k==='end'){if(e.target.value)f[k]=e.target.value;else delete f[k]}
+ else f[k]=k==='amount'?(parseFloat(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
+ const sm=e.target.closest('.fxi')?.querySelector('.fsum');if(sm)sm.innerHTML=fsum(f);
+ e.target.closest('.fxi')?.classList.toggle('off',!active(f,S.month));
 });
 
 // ---------- saisie ----------
