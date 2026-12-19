@@ -14,6 +14,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f2f2f5,#0b0b0d);--card:light-dark(#fff,#18181c);--ink:light-dark(#111114,#f3f3f6);--mute:light-dark(#71717c,#9a9aa6);--soft:light-dark(#f2f2f5,#232329);--line:light-dark(#ececf0,#2a2a31);--hero:light-dark(#111114,#1f1f25);--acc:#ff5b2e;--acc2:light-dark(#e8461b,#ff7a54);--red:light-dark(#e11d48,#ff6b81);--ok:light-dark(#0f8a4f,#4fd08a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
 h2{font-size:18px;font-weight:700;margin:0;letter-spacing:-.01em}
 .num{font-weight:800;letter-spacing:-.03em}
@@ -93,6 +94,16 @@ input::-webkit-inner-spin-button{appearance:none;margin:0}input[type=number]{-mo
 .mths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .mths button{min-height:40px;border:0;border-radius:10px;background:var(--card);font-size:13px;color:var(--mute);padding:0}
 .mths button[aria-pressed=true]{background:var(--acc);color:var(--acct,#fff);font-weight:600}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{min-height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--card);color:var(--mute);font-weight:700}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.opts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card);border-radius:12px;padding:3px;gap:3px}
+.opts button{min-height:40px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:13px;font-weight:600;padding:2px 4px;line-height:1.2}
+.opts button[aria-pressed=true]{background:var(--acc);color:var(--acct,#fff)}
+.fopt .lbl{font-size:13px;color:var(--mute);margin-bottom:-4px}
+.ct .mini{display:inline-flex;background:var(--soft);border-radius:10px;padding:2px}
+.ct .mini button{border:0;background:none;font-size:12px;font-weight:700;color:var(--mute);border-radius:8px;min-height:32px;min-width:40px}
+.ct .mini button[aria-pressed=true]{background:var(--card);color:var(--ink)}
 .fopt .clr{border:0;background:none;color:var(--acc2);font-weight:600;font-size:13px;justify-self:start;min-height:36px;padding:0}
 .fx input{min-height:44px;padding:0 12px}
 .fx button{border:0;background:none;color:var(--mute);border-radius:12px;min-height:44px}
@@ -123,6 +134,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <header class="wrap">
+ <nav class="tabs" aria-label="Budget"><button data-tab="perso" aria-pressed="true">Perso</button><button data-tab="pro" aria-pressed="false">Société</button></nav>
  <div class="hero">
   <div class="top">
    <div class="month"><button class="ib" id="prev" aria-label="Mois précédent">‹</button><span id="mlabel"></span><button class="ib" id="next" aria-label="Mois suivant">›</button></div>
@@ -130,7 +142,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
   </div>
   <div id="palette" hidden><p>Choisis ta couleur</p><div class="sw" id="sw"></div></div>
   <div class="big">
-   <small>Il te reste ce mois</small>
+   <small id="kLbl">Il te reste ce mois</small>
    <div class="num" id="kSol">–</div>
    <div class="pills" id="kSplit"></div>
   </div>
@@ -139,8 +151,8 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 
 <main class="wrap">
  <section class="card add">
-  <h2>Noter une dépense</h2>
-  <div class="pick" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
+  <h2 id="addTitle">Noter une dépense</h2>
+  <div class="pick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
   <div class="amtrow"><input id="amt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
   <div class="chips" id="chips"></div>
   <input id="what" type="text" maxlength="40" placeholder="Ou écris : pharmacie, cadeau…" aria-label="Quoi">
@@ -168,7 +180,8 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 <script>
 {
 const CHIPS=['Gazoil','Restaurant','Courses','Café','Sorties','Shopping'];
-const CUR={FR:'EUR',MA:'MAD'},NAME={FR:'France',MA:'Maroc'};
+const PRO_CHIPS=['Gazoil','Repas','Matériel','Logiciels','Déplacements','Téléphone'];
+const CUR={FR:'EUR',MA:'MAD',get PRO(){return S.prefs.proCur||'EUR'}},NAME={FR:'France',MA:'Maroc',PRO:'Société'};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -184,7 +197,9 @@ function applyColor(){
  if(c.dk)r.setProperty('--acc',`light-dark(${c.a},${c.dk})`),r.setProperty('--acct','light-dark(#fff,#111114)');
  $('sw').innerHTML=COLORS.map(x=>`<button data-col="${x.n}" aria-pressed="${x===c}"><i style="background:${x.a}"></i>${x.n}</button>`).join('');
 }
-const S={tx:new Map(),fixed:new Map(),prefs:{rate:10.8,view:'EUR'},month:today().slice(0,7),country:'FR',what:'',open:{FR:false,MA:false},opt:{}};
+const S={tx:new Map(),fixed:new Map(),prefs:{rate:10.8,view:'EUR'},month:today().slice(0,7),country:'FR',what:'',open:{FR:false,MA:false,PRO:false},opt:{}};
+const isPro=()=>S.prefs.tab==='pro';
+const curCountry=()=>isPro()?'PRO':S.country;
 let db=null,base=null,local=false;
 
 // ---------- stockage (sur le téléphone) ----------
@@ -201,20 +216,35 @@ const fmt=(v,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maxi
 const conv=(a,from,to)=>from===to?a:from==='EUR'?a*S.prefs.rate:a/S.prefs.rate;
 const monthTx=()=>[...S.tx].map(([id,t])=>({id,...t})).filter(t=>t.date&&t.date.startsWith(S.month));
 const MN=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-function active(f,ym){if(f.start&&ym<f.start)return false;if(f.end&&ym>f.end)return false;if(f.months&&f.months.length<12&&!f.months.includes(+ym.slice(5)))return false;return true}
+// Montant d'une charge ou d'un revenu fixe pour un mois donné (ym = 'AAAA-MM').
+// freq : 'm' chaque mois, 'q' chaque trimestre, 'y' chaque année.
+// pay : 'smooth' = réparti sur chaque mois, 'due' = compté le mois du paiement.
+const DIV={q:3,y:12},PER={q:'trimestre',y:'an'};
+const payMonths=f=>f.months?.length?f.months:(f.freq==='y'?[1]:[1,4,7,10]);
+function famt(f,ym){
+ if(f.start&&ym<f.start)return 0;if(f.end&&ym>f.end)return 0;
+ const a=+f.amount||0,m=+ym.slice(5),fq=f.freq||'m';
+ if(fq==='m')return f.months&&f.months.length<12&&!f.months.includes(m)?0:a;
+ if(f.pay!=='due')return a/DIV[fq];
+ return payMonths(f).includes(m)?a:0;
+}
+const isOff=f=>(+f.amount>0)&&famt(f,S.month)===0;
+const mlist=ms=>{const m=[...ms].sort((a,b)=>a-b),run=m.length>2&&m.every((x,i)=>!i||x===m[i-1]+1);return run?MN[m[0]-1]+' à '+MN[m.at(-1)-1]:m.map(x=>MN[x-1]).join(', ')};
 const ymName=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})};
 function fsum(f){
- const p=[];
- if(f.months&&f.months.length<12){const m=[...f.months].sort((a,b)=>a-b),run=m.every((x,i)=>!i||x===m[i-1]+1);
-  p.push(m.length?m.length+' mois sur 12'+(run&&m.length>1?' ('+MN[m[0]-1]+' à '+MN[m.at(-1)-1]+')':' ('+m.map(x=>MN[x-1]).join(', ')+')'):'aucun mois')}
+ const p=[],fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0;
+ if(fq!=='m'){
+  if(f.pay==='due')p.push(`${fmt(a,cur)} par ${PER[fq]}, compté en ${mlist(payMonths(f))}`);
+  else p.push(`${fmt(a,cur)} par ${PER[fq]} → <b>${fmt(a/DIV[fq],cur)} par mois</b>`);
+ }else if(f.months&&f.months.length<12)p.push(f.months.length?f.months.length+' mois sur 12 ('+mlist(f.months)+')':'aucun mois');
  if(f.start)p.push('à partir de '+ymName(f.start));
  if(f.end)p.push("jusqu'en "+ymName(f.end));
  const done=f.end&&S.month>f.end;
- return (done?'<b>Terminé</b> · ':'')+(p.length?esc(p.join(' · ')):'Tous les mois')+' ▾';
+ return (done?'<b>Terminé</b> · ':'')+(p.length?p.join(' · '):'Tous les mois')+' ▾';
 }
 function country(c){
- const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c&&active(f,S.month));
- const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+(+f.amount||0),0);
+ const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
+ const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+conv(famt(f,S.month),f.cur||cur,cur),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
  for(const t of monthTx())if(t.country===c){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
  return{cur,rev,fix,dep,rest:rev-fix-dep};
@@ -228,31 +258,44 @@ function render(){
  $('mlabel').textContent=mname;
  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(document.activeElement!==$('rate'))$('rate').value=S.prefs.rate;
- const fr=country('FR'),ma=country('MA');
- $('kSol').textContent=fmt(conv(fr.rest,'EUR',v)+conv(ma.rest,'MAD',v),v);
- $('kSplit').innerHTML=`<span>France<b class="${fr.rest<0?'neg':''}">${fmt(fr.rest,'EUR')}</b></span><span>Maroc<b class="${ma.rest<0?'neg':''}">${fmt(ma.rest,'MAD')}</b></span>`;
+ const pro=isPro();
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===(pro?'pro':'perso')));
+ $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
+ $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
+ const fr=country('FR'),ma=country('MA'),so=country('PRO');
+ if(pro){
+  $('kLbl').textContent='Résultat de la société ce mois';
+  $('kSol').textContent=fmt(conv(so.rest,so.cur,v),v);
+  $('kSplit').innerHTML=`<span>Recettes<b>${fmt(so.rev,so.cur)}</b></span><span>Charges<b>${fmt(so.fix+so.dep,so.cur)}</b></span>`;
+ }else{
+  $('kLbl').textContent='Il te reste ce mois';
+  $('kSol').textContent=fmt(conv(fr.rest,'EUR',v)+conv(ma.rest,'MAD',v),v);
+  $('kSplit').innerHTML=`<span>France<b class="${fr.rest<0?'neg':''}">${fmt(fr.rest,'EUR')}</b></span><span>Maroc<b class="${ma.rest<0?'neg':''}">${fmt(ma.rest,'MAD')}</b></span>`;
+ }
 
  // cartes pays (on ne redessine pas une carte dont un champ a le focus)
- const host=$('countries');
- for(const [c,d] of [['FR',fr],['MA',ma]]){
+ const host=$('countries'),cards=pro?[['PRO',so]]:[['FR',fr],['MA',ma]];
+ host.querySelectorAll('[data-ct]').forEach(el=>{if(!cards.some(([c])=>c===el.dataset.ct))el.remove()});
+ for(const [c,d] of cards){
   let el=host.querySelector(`[data-ct=${c}]`);
   if(!el){el=document.createElement('div');el.className='card ct';el.dataset.ct=c;host.append(el)}
-  const sums=`<h2>${NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>
-   <div class="line"><span>Revenus</span><span>${fmt(d.rev,d.cur)}</span></div>
+  const head=c==='PRO'?`<h2>Ma société<span class="mini" role="group" aria-label="Devise de la société"><button data-pcur="EUR" aria-pressed="${d.cur==='EUR'}">€</button><button data-pcur="MAD" aria-pressed="${d.cur==='MAD'}">MAD</button></span></h2>`:`<h2>${NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
+  const sums=`${head}
+   <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
    <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>
-   <div class="line total"><span>Reste</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
+   <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
   let top=el.querySelector('.sums');
   if(!top){el.innerHTML=`<div class="sums"></div><button class="link" data-open="${c}"></button><div class="manage" hidden></div>`;top=el.querySelector('.sums')}
   top.innerHTML=sums;
-  el.querySelector('[data-open]').textContent=S.open[c]?'Fermer':'Gérer mes revenus et charges fixes';
+  el.querySelector('[data-open]').textContent=S.open[c]?'Fermer':c==='PRO'?'Gérer les recettes et charges fixes':'Gérer mes revenus et charges fixes';
   const man=el.querySelector('.manage');man.hidden=!S.open[c];
   if(S.open[c]&&!man.contains(document.activeElement))man.innerHTML=manageHTML(c);
  }
 
  // dépenses du mois
- $('lTitle').textContent='Dépenses de '+mname.split(' ')[0];
- const tx=monthTx().filter(t=>t.type!=='rev').sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+ $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0];
+ const tx=monthTx().filter(t=>t.type!=='rev'&&(t.country==='PRO')===pro).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
  $('count').textContent=tx.length?tx.length+' dépense'+(tx.length>1?'s':''):'';
  const by={};for(const t of tx){const k=t.cat||'Autre';by[k]=(by[k]||0)+conv(t.amount,t.cur,v)}
  $('posts').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,a])=>`<span>${esc(k)} <b>${fmt(a,v)}</b></span>`).join('');
@@ -260,33 +303,47 @@ function render(){
  $('list').innerHTML=tx.length?tx.map(t=>{
   let h='';
   if(t.date!==last){last=t.date;const [yy,mm,dd]=t.date.split('-').map(Number);h=`<li class="day">${new Date(yy,mm-1,dd).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</li>`}
-  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${t.country==='MA'?'Maroc':'France'}${t.note?' · '+esc(t.note):''}</small></div><div class="val">${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
+  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${NAME[t.country]||'France'}${t.note?' · '+esc(t.note):''}</small></div><div class="val">${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
 }
 const PAL=['#ff5b2e','#2f6bff','#12a36b','#a855f7','#f59e0b','#0ea5b7','#e11d74','#64748b'];
 const color=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return PAL[h%PAL.length]};
+function optHTML(id,f){
+ const fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0,I=esc(id);
+ const btn=(attr,val,cur0,txt)=>`<button data-${attr}="${I}" data-val="${val}" aria-pressed="${cur0===val}">${txt}</button>`;
+ let h=`<div class="lbl">Je ${f.kind==='rev'?'reçois':'paie'} ce montant</div>
+  <div class="opts">${btn('ffreq','m',fq,'Chaque mois')}${btn('ffreq','q',fq,'Chaque trimestre')}${btn('ffreq','y',fq,'Chaque année')}</div>`;
+ if(fq!=='m'){
+  const pay=f.pay==='due'?'due':'smooth';
+  h+=`<div class="lbl">Dans mon budget</div>
+  <div class="opts">${btn('fpay','smooth',pay,'Réparti chaque mois<br>'+fmt(a/DIV[fq],cur)+' / mois')}${btn('fpay','due',pay,'Le mois où<br>je paie')}</div>`;
+  if(pay==='due'){const pm=payMonths(f);h+=`<div class="lbl">Mois de paiement</div><div class="mths">${MN.map((n,i)=>`<button data-fm="${I}" data-m="${i+1}" aria-pressed="${pm.includes(i+1)}">${n}</button>`).join('')}</div>`}
+ }else h+=`<div class="lbl">Mois concernés chaque année</div><div class="mths">${MN.map((n,i)=>`<button data-fm="${I}" data-m="${i+1}" aria-pressed="${!f.months||f.months.includes(i+1)}">${n}</button>`).join('')}</div>`;
+ h+=`<div class="two"><label>Commence en<input type="month" data-fid="${I}" data-f="start" value="${esc(f.start||'')}"></label><label>Se termine en<input type="month" data-fid="${I}" data-f="end" value="${esc(f.end||'')}"></label></div>`;
+ if(f.start||f.end||f.months||fq!=='m')h+=`<button class="clr" data-fclr="${I}">Remettre par défaut (chaque mois)</button>`;
+ return `<div class="fopt">${h}</div>`;
+}
 function manageHTML(c){
  const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0))
-  .map(([id,f])=>`<div class="fxi${active(f,S.month)?'':' off'}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${k==='rev'?'Salaire…':'Loyer, assurance…'}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+f.amount||''}" placeholder="${CUR[c]==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
+  .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="number" step="0.01" min="0" inputmode="decimal" value="${+f.amount||''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
    <button class="fsum" data-fopt="${esc(id)}" data-sum="${esc(id)}" aria-expanded="${!!S.opt[id]}">${fsum(f)}</button>
-   ${S.opt[id]?`<div class="fopt">
-    <div class="two"><label>Commence en<input type="month" data-fid="${esc(id)}" data-f="start" value="${esc(f.start||'')}"></label><label>Se termine en<input type="month" data-fid="${esc(id)}" data-f="end" value="${esc(f.end||'')}"></label></div>
-    <label>Mois concernés chaque année</label>
-    <div class="mths">${MN.map((n,i)=>`<button data-fm="${esc(id)}" data-m="${i+1}" aria-pressed="${!f.months||f.months.includes(i+1)}">${n}</button>`).join('')}</div>
-    ${f.start||f.end||(f.months&&f.months.length<12)?`<button class="clr" data-fclr="${esc(id)}">Remettre sur tous les mois</button>`:''}
-   </div>`:''}</div>`).join('');
- return `<h3>Revenus</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter un revenu</button>
+   ${S.opt[id]?optHTML(id,f):''}</div>`).join('');
+ return `<h3>${c==='PRO'?'Recettes':'Revenus'}</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter ${c==='PRO'?'une recette':'un revenu'}</button>
   <h3>Charges fixes</h3>${list('dep')}<button class="addfx" data-fadd="dep" data-c="${c}">+ Ajouter une charge fixe</button>`;
 }
 $('countries').addEventListener('click',e=>{
  const o=e.target.closest('[data-open]'),a=e.target.closest('[data-fadd]'),d=e.target.closest('[data-fdel]');
  const op=e.target.closest('[data-fopt]'),fm=e.target.closest('[data-fm]'),cl=e.target.closest('[data-fclr]');
+ const ff=e.target.closest('[data-ffreq]'),fp=e.target.closest('[data-fpay]'),pc=e.target.closest('[data-pcur]');
+ if(pc){S.prefs.proCur=pc.dataset.pcur;savePrefs();render();return}
  const redraw=(id,sel)=>{const f=S.fixed.get(id);const man=e.target.closest('.manage');man.innerHTML=manageHTML(f.country);render();man.querySelector(sel)?.focus()};
  if(op){const id=op.dataset.fopt;S.opt[id]=!S.opt[id];redraw(id,`[data-fopt="${id}"]`)}
- if(fm){const id=fm.dataset.fm,m=+fm.dataset.m,f={...S.fixed.get(id)};let ms=f.months?[...f.months]:[1,2,3,4,5,6,7,8,9,10,11,12];
-  ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b)=>a-b);if(ms.length===12)delete f.months;else f.months=ms;put('fixed',id,f);redraw(id,`[data-fm="${id}"][data-m="${m}"]`)}
- if(cl){const id=cl.dataset.fclr,f={...S.fixed.get(id)};delete f.start;delete f.end;delete f.months;put('fixed',id,f);redraw(id,`[data-fopt="${id}"]`)}
+ if(ff){const id=ff.dataset.ffreq,f={...S.fixed.get(id)},v=ff.dataset.val;if((f.freq||'m')!==v){if(v==='m')delete f.freq;else f.freq=v;delete f.months;delete f.pay;put('fixed',id,f)}redraw(id,`[data-ffreq="${id}"][data-val="${v}"]`)}
+ if(fp){const id=fp.dataset.fpay,f={...S.fixed.get(id)},v=fp.dataset.val;if(v==='due')f.pay='due';else delete f.pay;delete f.months;put('fixed',id,f);redraw(id,`[data-fpay="${id}"][data-val="${v}"]`)}
+ if(fm){const id=fm.dataset.fm,m=+fm.dataset.m,f={...S.fixed.get(id)};let ms=(f.freq&&f.freq!=='m')?[...payMonths(f)]:f.months?[...f.months]:[1,2,3,4,5,6,7,8,9,10,11,12];
+  ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b)=>a-b);if(ms.length===12&&!(f.freq&&f.freq!=='m'))delete f.months;else f.months=ms;put('fixed',id,f);redraw(id,`[data-fm="${id}"][data-m="${m}"]`)}
+ if(cl){const id=cl.dataset.fclr,f={...S.fixed.get(id)};delete f.start;delete f.end;delete f.months;delete f.freq;delete f.pay;put('fixed',id,f);redraw(id,`[data-fopt="${id}"]`)}
  if(o){const c=o.dataset.open;S.open[c]=!S.open[c];render()}
- if(a){const c=a.dataset.c,id=uid();put('fixed',id,{country:c,kind:a.dataset.fadd,name:'',amount:0,ts:Date.now()});const man=a.closest('.manage');man.innerHTML=manageHTML(c);render();man.querySelector(`[data-fid="${id}"]`)?.focus()}
+ if(a){const c=a.dataset.c,id=uid();put('fixed',id,{country:c,kind:a.dataset.fadd,name:'',amount:0,cur:CUR[c],ts:Date.now()});const man=a.closest('.manage');man.innerHTML=manageHTML(c);render();man.querySelector(`[data-fid="${id}"]`)?.focus()}
  if(d){const id=d.dataset.fdel,f=S.fixed.get(id);put('fixed',id,null);const man=d.closest('.manage');man.innerHTML=manageHTML(f.country);render();toast('Ligne supprimée',()=>{put('fixed',id,f);man.innerHTML=manageHTML(f.country);render()})}
 });
 $('countries').addEventListener('input',e=>{
@@ -296,14 +353,16 @@ $('countries').addEventListener('input',e=>{
  else f[k]=k==='amount'?(parseFloat(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
  const sm=e.target.closest('.fxi')?.querySelector('.fsum');if(sm)sm.innerHTML=fsum(f);
- e.target.closest('.fxi')?.classList.toggle('off',!active(f,S.month));
+ e.target.closest('.fxi')?.classList.toggle('off',isOff(f));
+ if(k==='amount'){const o=e.target.closest('.fxi')?.querySelector('[data-fpay][data-val=smooth]');if(o&&f.freq&&f.freq!=='m')o.innerHTML='Réparti chaque mois<br>'+fmt((+f.amount||0)/DIV[f.freq],f.cur||CUR[f.country])+' / mois'}
 });
 
 // ---------- saisie ----------
 function chips(){
- const used={};for(const t of S.tx.values())if(t.type!=='rev'&&t.cat)used[t.cat]=(used[t.cat]||0)+1;
- const extra=Object.keys(used).filter(k=>!CHIPS.includes(k)).sort((a,b)=>used[b]-used[a]).slice(0,4);
- $('chips').innerHTML=[...CHIPS,...extra].map(k=>`<button type="button" data-k="${esc(k)}" aria-pressed="${S.what===k}">${esc(k)}</button>`).join('');
+ const base=isPro()?PRO_CHIPS:CHIPS,used={};
+ for(const t of S.tx.values())if(t.type!=='rev'&&t.cat&&(t.country==='PRO')===isPro())used[t.cat]=(used[t.cat]||0)+1;
+ const extra=Object.keys(used).filter(k=>!base.includes(k)).sort((a,b)=>used[b]-used[a]).slice(0,4);
+ $('chips').innerHTML=[...base,...extra].map(k=>`<button type="button" data-k="${esc(k)}" aria-pressed="${S.what===k}">${esc(k)}</button>`).join('');
 }
 function setCountry(c){S.country=c;document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
 document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
@@ -313,9 +372,10 @@ function add(){
  const amount=parseFloat($('amt').value);
  if(!(amount>0)){$('amt').focus();return}
  const cat=$('what').value.trim()||S.what||'Autre',date=$('date').value||today();
- put('tx',uid(),{type:'dep',amount,cur:CUR[S.country],country:S.country,cat,date,note:'',ts:Date.now()});
+ const c=curCountry();
+ put('tx',uid(),{type:'dep',amount,cur:CUR[c],country:c,cat,date,note:'',ts:Date.now()});
  S.month=date.slice(0,7);$('amt').value='';$('what').value='';S.what='';chips();render();
- toast(`${cat} · ${fmt(amount,CUR[S.country])} ajouté`,null);$('amt').focus();
+ toast(`${cat} · ${fmt(amount,CUR[c])} ajouté`,null);$('amt').focus();
 }
 $('save').onclick=add;
 ['amt','what'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}}));
@@ -323,6 +383,7 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if
 
 // ---------- en-tête ----------
 const shift=d=>{const [y,m]=S.month.split('-').map(Number),x=new Date(y,m-1+d,1);S.month=x.getFullYear()+'-'+pad(x.getMonth()+1);$('date').value=S.month===today().slice(0,7)?today():S.month+'-01';render()};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{S.prefs.tab=b.dataset.tab;S.what='';savePrefs();chips();render()});
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
 $('palBtn').onclick=()=>{const p=$('palette');p.hidden=!p.hidden;$('palBtn').setAttribute('aria-expanded',!p.hidden)};
 $('sw').addEventListener('click',e=>{const b=e.target.closest('[data-col]');if(!b)return;S.prefs.color=b.dataset.col;savePrefs();render()});
