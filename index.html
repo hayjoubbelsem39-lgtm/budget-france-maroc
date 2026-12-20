@@ -62,6 +62,9 @@ input::-webkit-inner-spin-button{appearance:none;margin:0}input[type=number]{-mo
 .cur{font-weight:700;font-size:20px;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 select{min-height:52px;border:0;border-radius:14px;background:var(--soft);padding:0 44px 0 14px;width:100%;font:inherit;font-size:16px;color:var(--ink);appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2371717c' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center}
+.line.sub{font-size:13px;padding:0 0 4px;color:var(--mute)}
+.line.sub span:last-child{color:var(--acc2);font-weight:600}
+.fopt .dayf input{width:6em}
 .adjbox{background:var(--soft);border-radius:16px;padding:14px;display:grid;gap:10px;margin-top:6px}
 .adjbox p{margin:0;font-size:14px;color:var(--mute)}
 .adjbox p b{color:var(--ink)}
@@ -316,8 +319,15 @@ function fsum(f){
  }else if(f.months&&f.months.length<12)p.push(f.months.length?f.months.length+' mois sur 12 ('+mlist(f.months)+')':'aucun mois');
  if(f.start)p.push('à partir de '+ymName(f.start));
  if(f.end)p.push("jusqu'en "+ymName(f.end));
+ if(f.day)p.unshift((f.kind==='rev'?'versé le ':'prélevé le ')+f.day+(f.day===1?'er':''));
  const done=f.end&&S.month>f.end;
  return (done?'<b>Terminé</b> · ':'')+(p.length?p.join(' · '):'Tous les mois')+' ▾';
+}
+// Charges fixes encore à prélever ce mois-ci (seulement pour le mois en cours et les lignes qui ont un jour).
+function upcoming(c){
+ const now=today();if(S.month!==now.slice(0,7))return null;const dd=+now.slice(8),cur=CUR[c];
+ const l=[...S.fixed.values()].filter(f=>f.country===c&&f.kind==='dep'&&f.day>dd&&(!f.freq||f.freq==='m'||f.pay==='due')&&famt(f,S.month)>0).sort((a,b)=>a.day-b.day);
+ return l.length?{sum:l.reduce((s,f)=>s+fconv(f,famt(f,S.month),cur),0),next:l[0]}:null;
 }
 function country(c,ym=S.month){
  const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
@@ -366,6 +376,7 @@ function render(){
   const sums=`${head}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
+   ${(u=>u?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(upcoming(c))}
    <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>
    <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
   let top=el.querySelector('.sums');
@@ -410,8 +421,9 @@ function optHTML(id,f){
   if(pay==='due'){const pm=payMonths(f);h+=`<div class="lbl">Mois de paiement</div><div class="mths">${MN.map((n,i)=>`<button data-fm="${I}" data-m="${i+1}" aria-pressed="${pm.includes(i+1)}">${n}</button>`).join('')}</div>`}
  }else h+=`<div class="lbl">Mois concernés chaque année</div><div class="mths">${MN.map((n,i)=>`<button data-fm="${I}" data-m="${i+1}" aria-pressed="${!f.months||f.months.includes(i+1)}">${n}</button>`).join('')}</div>`;
  h+=`<div class="two"><label>Commence en<input type="month" data-fid="${I}" data-f="start" value="${esc(f.start||'')}"></label><label>Se termine en<input type="month" data-fid="${I}" data-f="end" value="${esc(f.end||'')}"></label></div>`;
- if(f.start||f.end||f.months||fq!=='m')h+=`<button class="clr" data-fclr="${I}">Remettre par défaut (chaque mois)</button>`;
- return `<div class="fopt">${h}</div>`;
+ if(f.start||f.end||f.months||fq!=='m'||f.day)h+=`<button class="clr" data-fclr="${I}">Remettre par défaut (chaque mois)</button>`;
+ const dayF=`<label class="dayf">${f.kind==='rev'?'Jour du versement':'Jour du prélèvement'} (1 à 31)<input type="text" inputmode="numeric" autocomplete="off" maxlength="2" data-fid="${I}" data-f="day" value="${f.day||''}" placeholder="ex. 5"></label>`;
+ return `<div class="fopt">${dayF}${h}</div>`;
 }
 // ---------- graphiques ----------
 const addM=(ym,d)=>{const [y,m]=ym.split('-').map(Number),x=new Date(y,m-1+d,1);return x.getFullYear()+'-'+pad(x.getMonth()+1)};
@@ -472,7 +484,7 @@ function adjApply(c){
  render();toast(`Corrigé : il te reste ${fmt(real,d.cur)}`,()=>{put('tx',id,null);render()});
 }
 function manageHTML(c){
- const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0))
+ const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].day||99)-(b[1].day||99)||(a[1].ts||0)-(b[1].ts||0))
   .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="text" inputmode="decimal" autocomplete="off" value="${+f.amount?String(f.amount).replace('.',','):''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
    <button class="fsum" data-fopt="${esc(id)}" data-sum="${esc(id)}" aria-expanded="${!!S.opt[id]}">${fsum(f)}</button>
    ${S.opt[id]?optHTML(id,f):''}</div>`).join('');
@@ -496,7 +508,7 @@ $('countries').addEventListener('click',e=>{
  if(fp){const id=fp.dataset.fpay,f={...S.fixed.get(id)},v=fp.dataset.val;if(v==='due')f.pay='due';else delete f.pay;delete f.months;put('fixed',id,f);redraw(id,`[data-fpay="${id}"][data-val="${v}"]`)}
  if(fm){const id=fm.dataset.fm,m=+fm.dataset.m,f={...S.fixed.get(id)};let ms=(f.freq&&f.freq!=='m')?[...payMonths(f)]:f.months?[...f.months]:[1,2,3,4,5,6,7,8,9,10,11,12];
   ms=ms.includes(m)?ms.filter(x=>x!==m):[...ms,m].sort((a,b)=>a-b);if(ms.length===12&&!(f.freq&&f.freq!=='m'))delete f.months;else f.months=ms;put('fixed',id,f);redraw(id,`[data-fm="${id}"][data-m="${m}"]`)}
- if(cl){const id=cl.dataset.fclr,f={...S.fixed.get(id)};delete f.start;delete f.end;delete f.months;delete f.freq;delete f.pay;put('fixed',id,f);redraw(id,`[data-fopt="${id}"]`)}
+ if(cl){const id=cl.dataset.fclr,f={...S.fixed.get(id)};delete f.start;delete f.end;delete f.months;delete f.freq;delete f.pay;delete f.day;put('fixed',id,f);redraw(id,`[data-fopt="${id}"]`)}
  if(o){const c=o.dataset.open;S.open[c]=!S.open[c];render()}
  if(a){const c=a.dataset.c,id=uid();put('fixed',id,{country:c,kind:a.dataset.fadd,name:'',amount:0,cur:CUR[c],ts:Date.now()});const man=a.closest('.manage');man.innerHTML=manageHTML(c);render();man.querySelector(`[data-fid="${id}"]`)?.focus()}
  if(d){const id=d.dataset.fdel,f=S.fixed.get(id);put('fixed',id,null);const man=d.closest('.manage');man.innerHTML=manageHTML(f.country);render();toast('Ligne supprimée',()=>{put('fixed',id,f);man.innerHTML=manageHTML(f.country);render()})}
@@ -507,6 +519,7 @@ $('countries').addEventListener('input',e=>{
  const id=e.target.dataset.fid;if(!id)return;const f={...S.fixed.get(id)};
  const k=e.target.dataset.f;
  if(k==='start'||k==='end'){if(e.target.value)f[k]=e.target.value;else delete f[k]}
+ else if(k==='day'){const d=parseInt(e.target.value,10);if(d>=1&&d<=31)f.day=d;else delete f.day}
  else if(k==='rate'){const r=num(e.target.value);if(r>0)f.rate=r;else delete f.rate}
  else f[k]=k==='amount'?(num(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
