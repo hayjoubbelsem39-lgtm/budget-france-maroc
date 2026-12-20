@@ -44,6 +44,8 @@ header{padding-top:calc(14px + env(safe-area-inset-top))}
 .duo .num{font-size:clamp(26px,7.5vw,48px);line-height:1.05;margin-top:2px;white-space:nowrap}
 .duo .num small{font-size:.5em;font-weight:700;margin-left:4px;color:#fff;opacity:.85}
 .duo .neg{color:#ff8fa3}
+.duo em{display:block;font-style:normal;font-size:13px;color:#ffffffb3;margin-top:4px}
+.duo em b{color:#fff}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .pills span{background:#26262bcc;backdrop-filter:blur(8px);border-radius:14px;padding:8px 12px;font-size:14px;color:#ffffffb3}
 .pills b{color:#fff;font-weight:700;margin-left:4px}
@@ -198,7 +200,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
   <div class="big">
    <small id="kLbl">Il te reste ce mois</small>
    <div class="num" id="kSol">–</div>
-   <div class="duo" id="kDuo"><div><span>France</span><div class="num" id="kFR">–</div></div><div><span>Maroc</span><div class="num" id="kMA">–</div></div></div>
+   <div class="duo" id="kDuo"><div><span>France</span><div class="num" id="kFR">–</div><em id="kFRt"></em></div><div><span>Maroc</span><div class="num" id="kMA">–</div><em id="kMAt"></em></div></div>
    <div class="pills" id="kSplit"></div>
   </div>
  </div>
@@ -324,10 +326,15 @@ function fsum(f){
  return (done?'<b>Terminé</b> · ':'')+(p.length?p.join(' · '):'Tous les mois')+' ▾';
 }
 // Charges fixes encore à prélever ce mois-ci (seulement pour le mois en cours et les lignes qui ont un jour).
+// Lignes fixes du mois en cours qui ne sont pas encore passées (jour après aujourd'hui).
+// today = ce qu'il y a aujourd'hui = reste de fin de mois + charges à venir − revenus à venir.
 function upcoming(c){
  const now=today();if(S.month!==now.slice(0,7))return null;const dd=+now.slice(8),cur=CUR[c];
- const l=[...S.fixed.values()].filter(f=>f.country===c&&f.kind==='dep'&&f.day>dd&&(!f.freq||f.freq==='m'||f.pay==='due')&&famt(f,S.month)>0).sort((a,b)=>a.day-b.day);
- return l.length?{sum:l.reduce((s,f)=>s+fconv(f,famt(f,S.month),cur),0),next:l[0]}:null;
+ const pend=k=>[...S.fixed.values()].filter(f=>f.country===c&&f.kind===k&&f.day>dd&&(!f.freq||f.freq==='m'||f.pay==='due')&&famt(f,S.month)>0).sort((a,b)=>a.day-b.day);
+ const l=pend('dep'),r=pend('rev'),tot=x=>x.reduce((s,f)=>s+fconv(f,famt(f,S.month),cur),0);
+ if(!l.length&&!r.length)return null;
+ const sum=tot(l),rev=tot(r);
+ return{sum,rev,next:l[0],today:country(c).rest+sum-rev};
 }
 function country(c,ym=S.month){
  const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
@@ -360,9 +367,10 @@ function render(){
   $('kSol').textContent=fmt(so.rest,so.cur);
   $('kSplit').innerHTML=`<span>Recettes<b>${fmt(so.rev,so.cur)}</b></span><span>Charges<b>${fmt(so.fix+so.dep,so.cur)}</b></span>`;
  }else{
-  $('kLbl').textContent='Il te reste ce mois';
+  $('kLbl').textContent=(upcoming('FR')||upcoming('MA'))?'Il te restera en fin de mois':'Il te reste ce mois';
   const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'&&Math.abs(n-Math.round(n))<0.005?0:2,maximumFractionDigits:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
   big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
+  for(const [c,el] of [['FR','kFRt'],['MA','kMAt']]){const u=upcoming(c);$(el).innerHTML=u?`aujourd'hui <b>${fmt(u.today,CUR[c])}</b>`:''}
   $('kSplit').innerHTML='';
  }
 
@@ -372,13 +380,15 @@ function render(){
  for(const [c,d] of cards){
   let el=host.querySelector(`[data-ct=${c}]`);
   if(!el){el=document.createElement('div');el.className='card ct';el.dataset.ct=c;host.append(el)}
+  const up=upcoming(c);
   const head=`<h2>${c==='PRO'?'Ma société':NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
   const sums=`${head}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
-   ${(u=>u?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(upcoming(c))}
+   ${(u=>u&&u.next?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(up)}
    <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>
-   <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
+   ${up?`<div class="line"><span>Disponible aujourd'hui</span><span class="${up.today<0?'neg':''}" style="font-weight:700">${fmt(up.today,d.cur)}</span></div>`:''}
+   <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}${up?' en fin de mois':''}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
   let top=el.querySelector('.sums');
   if(!top){el.innerHTML=`<div class="sums"></div><button class="link" data-open="${c}"></button><div class="manage" hidden></div><button class="link" data-adj="${c}">Corriger avec mon vrai reste</button><div class="adjbox" hidden></div>`;top=el.querySelector('.sums')}
   top.innerHTML=sums;
@@ -460,28 +470,30 @@ function renderGraph(mname){
 }
 // ---------- correction avec le vrai reste ----------
 // L'utilisateur tape ce qu'il lui reste vraiment ; on ajoute une ligne « Ajustement » égale à l'écart.
+// Base de comparaison : le disponible aujourd'hui s'il y a des lignes à venir, sinon le reste.
+const adjBase=c=>{const u=upcoming(c);return u?u.today:country(c).rest};
 function adjHTML(c,d,mname){
- const u=d.cur==='EUR'?'€':'MAD';
- return `<p>Combien il te reste <b>vraiment</b> pour finir ${esc(mname.split(' ')[0])}${c==='PRO'?' dans la société':' en '+esc(NAME[c])} ? Regarde ton relevé ou ton appli bancaire.</p>
+ const u=d.cur==='EUR'?'€':'MAD',up=upcoming(c);
+ return `<p>${up?`Combien as-tu <b>aujourd'hui</b> sur ton compte`:`Combien il te reste <b>vraiment</b> pour finir ${esc(mname.split(' ')[0])}`}${c==='PRO'?' (société)':' en '+esc(NAME[c])} ? Regarde ton relevé ou ton appli bancaire.</p>
   <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" data-adjin="${c}" placeholder="0" aria-label="Montant réel"><span class="cur">${u}</span></div>
-  <p data-adjprev="${c}">L'appli affiche actuellement <b>${fmt(d.rest,d.cur)}</b>.</p>
+  <p data-adjprev="${c}">L'appli affiche actuellement <b>${fmt(adjBase(c),d.cur)}</b>.</p>
   <div class="row2"><button class="go" data-adjok="${c}">Mettre à jour</button><button class="ghost" data-adjx="${c}">Annuler</button></div>`;
 }
 function adjPreview(c,v){
  const d=country(c),real=num(v),el=document.querySelector(`[data-adjprev="${c}"]`);if(!el)return;
- if(isNaN(real)){el.innerHTML=`L'appli affiche actuellement <b>${fmt(d.rest,d.cur)}</b>.`;return}
- const diff=real-d.rest;
+ if(isNaN(real)){el.innerHTML=`L'appli affiche actuellement <b>${fmt(adjBase(c),d.cur)}</b>.`;return}
+ const diff=real-adjBase(c);
  el.innerHTML=Math.abs(diff)<0.005?'C\'est déjà juste, rien à corriger.':diff<0?`J'ajoute une dépense « Ajustement » de <b>${fmt(-diff,d.cur)}</b> (ce que tu n'as pas noté).`:`J'ajoute une rentrée « Ajustement » de <b>${fmt(diff,d.cur)}</b>.`;
 }
 function adjApply(c){
  const inp=document.querySelector(`[data-adjin="${c}"]`),real=num(inp?.value);
  if(isNaN(real)){inp?.focus();return}
- const d=country(c),diff=real-d.rest;S.adj=null;
+ const d=country(c),diff=real-adjBase(c);S.adj=null;
  if(Math.abs(diff)<0.005){render();toast('Déjà juste, rien à corriger',null);return}
  const last=new Date(+S.month.slice(0,4),+S.month.slice(5),0).getDate();
  const date=S.month===today().slice(0,7)?today():S.month+'-'+pad(last),id=uid();
  put('tx',id,{type:diff<0?'dep':'rev',amount:Math.round(Math.abs(diff)*100)/100,cur:d.cur,country:c,cat:'Ajustement',note:'écart avec mon relevé',date,ts:Date.now(),adj:true});
- render();toast(`Corrigé : il te reste ${fmt(real,d.cur)}`,()=>{put('tx',id,null);render()});
+ render();toast(`Corrigé : ${fmt(real,d.cur)}`,()=>{put('tx',id,null);render()});
 }
 function manageHTML(c){
  const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].day||99)-(b[1].day||99)||(a[1].ts||0)-(b[1].ts||0))
