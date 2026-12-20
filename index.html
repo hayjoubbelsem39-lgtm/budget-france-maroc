@@ -254,7 +254,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 {
 const CHIPS=['Gazoil','Restaurant','Courses','Café','Sorties','Shopping'];
 const PRO_CHIPS=['Gazoil','Repas','Matériel','Logiciels','Déplacements','Téléphone'];
-const CUR={FR:'EUR',MA:'MAD',get PRO(){return S.prefs.proCur||'EUR'}},NAME={FR:'France',MA:'Maroc',PRO:'Société'};
+const CUR={FR:'EUR',MA:'MAD',PRO:'MAD'},NAME={FR:'France',MA:'Maroc',PRO:'Société'};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -344,10 +344,10 @@ function render(){
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
  $('kSol').hidden=!pro;$('kDuo').hidden=pro;$('kSplit').hidden=!pro;
- document.querySelector('.hero .seg').hidden=!pro;
+ document.querySelector('.hero .seg').hidden=true;
  if(pro){
   $('kLbl').textContent='Résultat de la société ce mois';
-  $('kSol').textContent=fmt(conv(so.rest,so.cur,v),v);
+  $('kSol').textContent=fmt(so.rest,so.cur);
   $('kSplit').innerHTML=`<span>Recettes<b>${fmt(so.rev,so.cur)}</b></span><span>Charges<b>${fmt(so.fix+so.dep,so.cur)}</b></span>`;
  }else{
   $('kLbl').textContent='Il te reste ce mois';
@@ -362,7 +362,7 @@ function render(){
  for(const [c,d] of cards){
   let el=host.querySelector(`[data-ct=${c}]`);
   if(!el){el=document.createElement('div');el.className='card ct';el.dataset.ct=c;host.append(el)}
-  const head=c==='PRO'?`<h2>Ma société<span class="mini" role="group" aria-label="Devise de la société"><button data-pcur="EUR" aria-pressed="${d.cur==='EUR'}">€</button><button data-pcur="MAD" aria-pressed="${d.cur==='MAD'}">MAD</button></span></h2>`:`<h2>${NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
+  const head=`<h2>${c==='PRO'?'Ma société':NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
   const sums=`${head}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
