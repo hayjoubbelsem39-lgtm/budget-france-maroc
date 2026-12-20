@@ -100,9 +100,23 @@ input::-webkit-inner-spin-button{appearance:none;margin:0}input[type=number]{-mo
 .mths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
 .mths button{min-height:40px;border:0;border-radius:10px;background:var(--card);font-size:13px;color:var(--mute);padding:0}
 .mths button[aria-pressed=true]{background:var(--acc);color:var(--acct,#fff);font-weight:600}
-.tabs{display:flex;gap:6px;margin-bottom:10px}
-.tabs button{min-height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--card);color:var(--mute);font-weight:700}
-.tabs button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:light-dark(#ffffffee,#141418ee);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.bnav button{border:0;background:none;color:var(--mute);display:grid;justify-items:center;gap:2px;font-size:12px;font-weight:600;min-height:56px;padding:6px 0;border-radius:16px}
+.bnav button span{display:grid;place-items:center;width:56px;height:30px;border-radius:15px}
+.bnav button[aria-pressed=true]{color:var(--ink)}
+.bnav button[aria-pressed=true] span{background:var(--acc);color:var(--acct,#fff)}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+.settings{padding-top:calc(14px + env(safe-area-inset-top))}
+.settings h1{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:6px 0 4px}
+.settings .card{margin-top:14px}
+.settings .card p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.settings .sw{margin-top:12px}
+.settings .sw button{color:var(--ink)}
+.settings .sw button[aria-pressed=true] i{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--ink)}
+.settings .rate{margin-top:12px;font-size:16px}
+.settings .rate input{background:var(--soft);width:7em;min-height:48px}
+.settings .bk button,.settings .bk label{background:var(--soft)}
 .opts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card);border-radius:12px;padding:3px;gap:3px}
 .opts button{min-height:40px;border:0;border-radius:9px;background:none;color:var(--mute);font-size:13px;font-weight:600;padding:2px 4px;line-height:1.2}
 .opts button[aria-pressed=true]{background:var(--acc);color:var(--acct,#fff)}
@@ -139,14 +153,12 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
-<header class="wrap">
- <nav class="tabs" aria-label="Budget"><button data-tab="perso" aria-pressed="true">Perso</button><button data-tab="pro" aria-pressed="false">Société</button></nav>
+<header class="wrap" id="topView">
  <div class="hero">
   <div class="top">
    <div class="month"><button class="ib" id="prev" aria-label="Mois précédent">‹</button><span id="mlabel"></span><button class="ib" id="next" aria-label="Mois suivant">›</button></div>
-   <div class="tools"><button class="pal" id="palBtn" aria-label="Changer la couleur" aria-expanded="false"><i></i></button><div class="seg" role="group" aria-label="Afficher le total en"><button data-v="EUR" aria-pressed="true">€</button><button data-v="MAD" aria-pressed="false">MAD</button></div></div>
+   <div class="tools"><div class="seg" role="group" aria-label="Afficher le total en"><button data-v="EUR" aria-pressed="true">€</button><button data-v="MAD" aria-pressed="false">MAD</button></div></div>
   </div>
-  <div id="palette" hidden><p>Choisis ta couleur</p><div class="sw" id="sw"></div></div>
   <div class="big">
    <small id="kLbl">Il te reste ce mois</small>
    <div class="num" id="kSol">–</div>
@@ -156,7 +168,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
  </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="mainView">
  <section class="card add">
   <h2 id="addTitle">Noter une dépense</h2>
   <div class="pick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
@@ -176,11 +188,21 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
  </section>
 </main>
 
-<footer class="wrap note" style="max-width:880px">
- <label class="rate">Taux : 1 € = <input id="rate" type="text" inputmode="decimal" autocomplete="off"> MAD</label>
- <div class="bk"><button id="bkSave">Sauvegarder mes données</button><label>Restaurer une sauvegarde<input id="bkLoad" type="file" accept=".json,application/json" hidden></label></div>
- <div id="status" style="margin-top:8px"></div>
-</footer>
+<section class="wrap settings" id="setView" hidden>
+ <h1>Réglages</h1>
+ <div class="card"><h2>Taux de change</h2><p>Sert à convertir entre euros et dirhams quand une ligne n'a pas son propre taux.</p>
+  <label class="rate">1 € = <input id="rate" type="text" inputmode="decimal" autocomplete="off"> MAD</label></div>
+ <div class="card"><h2>Couleur de l'appli</h2><div class="sw" id="sw"></div></div>
+ <div class="card"><h2>Mes données</h2><p>Tes données restent sur ce téléphone. Fais une sauvegarde de temps en temps et garde le fichier sur Drive ou WhatsApp.</p>
+  <div class="bk"><button id="bkSave">Sauvegarder mes données</button><label>Restaurer une sauvegarde<input id="bkLoad" type="file" accept=".json,application/json" hidden></label></div>
+  <div id="status" class="note" style="margin-top:8px"></div></div>
+</section>
+
+<nav class="bnav" aria-label="Onglets">
+ <button data-tab="perso" aria-pressed="true"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/></svg></span>Perso</button>
+ <button data-tab="pro" aria-pressed="false"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg></span>Société</button>
+ <button data-tab="set" aria-pressed="false"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>Réglages</button>
+</nav>
 
 <div id="toast" role="status"><span id="tmsg"></span><button id="tundo">Annuler</button></div>
 
@@ -270,7 +292,9 @@ function render(){
  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
  if(document.activeElement!==$('rate'))$('rate').value=String(S.prefs.rate).replace('.',',');
  const pro=isPro();
- document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===(pro?'pro':'perso')));
+ const tab=S.prefs.tab||'perso';
+ document.querySelectorAll('.bnav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+ $('topView').hidden=$('mainView').hidden=tab==='set';$('setView').hidden=tab!=='set';
  $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
@@ -406,9 +430,8 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if
 
 // ---------- en-tête ----------
 const shift=d=>{const [y,m]=S.month.split('-').map(Number),x=new Date(y,m-1+d,1);S.month=x.getFullYear()+'-'+pad(x.getMonth()+1);$('date').value=S.month===today().slice(0,7)?today():S.month+'-01';render()};
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{S.prefs.tab=b.dataset.tab;S.what='';savePrefs();chips();render()});
+document.querySelectorAll('.bnav button').forEach(b=>b.onclick=()=>{if(S.prefs.tab!==b.dataset.tab)scrollTo(0,0);S.prefs.tab=b.dataset.tab;S.what='';savePrefs();chips();render()});
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
-$('palBtn').onclick=()=>{const p=$('palette');p.hidden=!p.hidden;$('palBtn').setAttribute('aria-expanded',!p.hidden)};
 $('sw').addEventListener('click',e=>{const b=e.target.closest('[data-col]');if(!b)return;S.prefs.color=b.dataset.col;savePrefs();render()});
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S.prefs.view=b.dataset.v;savePrefs();render()});
 $('rate').addEventListener('input',()=>{const r=num($('rate').value);if(r>0){S.prefs.rate=r;savePrefs();render()}});
