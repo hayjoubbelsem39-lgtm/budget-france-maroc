@@ -311,8 +311,10 @@ function render(){
  $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0];
  const tx=monthTx().filter(t=>t.type!=='rev'&&(t.country==='PRO')===pro).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
  $('count').textContent=tx.length?tx.length+' dépense'+(tx.length>1?'s':''):'';
- const by={};for(const t of tx){const k=t.cat||'Autre';by[k]=(by[k]||0)+conv(t.amount,t.cur,v)}
- $('posts').innerHTML=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,a])=>`<span>${esc(k)} <b>${fmt(a,v)}</b></span>`).join('');
+ // total par poste, chaque devise gardée telle quelle (pas de conversion)
+ const by={};for(const t of tx){const k=t.cat||'Autre',c=t.cur||'EUR';by[k]??={};by[k][c]=(by[k][c]||0)+t.amount}
+ const weight=o=>(o.EUR||0)+(o.MAD||0)/S.prefs.rate;
+ $('posts').innerHTML=Object.entries(by).sort((a,b)=>weight(b[1])-weight(a[1])).map(([k,o])=>`<span>${esc(k)} <b>${['EUR','MAD'].filter(c=>o[c]).map(c=>fmt(o[c],c)).join(' + ')}</b></span>`).join('');
  let last='';
  $('list').innerHTML=tx.length?tx.map(t=>{
   let h='';
