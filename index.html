@@ -67,6 +67,13 @@ select{min-height:52px;border:0;border-radius:14px;background:var(--soft);paddin
 .line.sub{font-size:13px;padding:0 0 4px;color:var(--mute)}
 .line.sub span:last-child{color:var(--acc2);font-weight:600}
 .fopt .dayf input{width:6em}
+.catl{margin-top:10px}
+.catl div{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;border-bottom:1px solid var(--line);min-height:48px}
+.catl div:last-child{border-bottom:0}
+.catl button{min-height:44px;border:0;background:none;color:var(--mute);border-radius:12px;font-size:16px}
+.catl button:hover{background:var(--soft);color:var(--red)}
+.catadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+.catadd button{min-height:48px;border:0;border-radius:14px;background:var(--acc);color:var(--acct,#fff);font-weight:700;padding:0 16px}
 .adjbox{background:var(--soft);border-radius:16px;padding:14px;display:grid;gap:10px;margin-top:6px}
 .adjbox p{margin:0;font-size:14px;color:var(--mute)}
 .adjbox p b{color:var(--ink)}
@@ -240,6 +247,11 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
  <h1>Réglages</h1>
  <div class="card"><h2>Taux de change</h2><p>Sert à convertir entre euros et dirhams quand une ligne n'a pas son propre taux.</p>
   <label class="rate">1 € = <input id="rate" type="text" inputmode="decimal" autocomplete="off"> MAD</label></div>
+ <div class="card" id="catsCard"><h2>Types de dépense</h2><p>La liste proposée quand tu notes une dépense. Supprimer un type ne touche pas aux dépenses déjà notées.</p>
+  <div class="pick" id="catScope" role="group" aria-label="Liste" style="margin-top:12px"><button data-cs="perso" aria-pressed="true">Perso</button><button data-cs="pro" aria-pressed="false">Société</button></div>
+  <div class="catl" id="catList"></div>
+  <div class="catadd"><input id="catNew" type="text" maxlength="40" placeholder="Nouveau type" aria-label="Nouveau type"><button id="catAdd">Ajouter</button></div>
+  <button class="link" id="catReset">Remettre la liste par défaut</button></div>
  <div class="card"><h2>Couleur de l'appli</h2><div class="sw" id="sw"></div></div>
  <div class="card"><h2>Mes données</h2><p>Tes données restent sur ce téléphone. Fais une sauvegarde de temps en temps et garde le fichier sur Drive ou WhatsApp.</p>
   <div class="bk"><button id="bkSave">Sauvegarder mes données</button><label>Restaurer une sauvegarde<input id="bkLoad" type="file" accept=".json,application/json" hidden></label></div>
@@ -357,6 +369,7 @@ function render(){
  document.querySelectorAll('.bnav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
  $('topView').hidden=$('mainView').hidden=tab==='set'||tab==='graph';$('setView').hidden=tab!=='set';$('graphView').hidden=tab!=='graph';
  if(tab==='graph')renderGraph(mname);
+ if(tab==='set')renderCats();
  $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
@@ -541,22 +554,42 @@ $('countries').addEventListener('input',e=>{
 });
 
 // ---------- saisie ----------
+// Types de dépense : liste par défaut + types déjà utilisés, ou la liste que l'utilisateur a modifiée.
+function defaultCats(k){
+ const base=k==='pro'?PRO_CHIPS:CHIPS,used={};
+ for(const t of S.tx.values())if(t.type!=='rev'&&t.cat&&!t.adj&&(t.country==='PRO')===(k==='pro'))used[t.cat]=(used[t.cat]||0)+1;
+ return [...base,...Object.keys(used).filter(x=>!base.includes(x)&&x!=='Autre').sort((a,b)=>used[b]-used[a])];
+}
+const catList=k=>S.prefs.cats?.[k]??defaultCats(k);
+function setCats(k,arr){S.prefs.cats={...(S.prefs.cats||{}),[k]:arr};savePrefs()}
 function chips(){
- const base=isPro()?PRO_CHIPS:CHIPS,used={};
- for(const t of S.tx.values())if(t.type!=='rev'&&t.cat&&(t.country==='PRO')===isPro())used[t.cat]=(used[t.cat]||0)+1;
- const extra=Object.keys(used).filter(k=>!base.includes(k)).sort((a,b)=>used[b]-used[a]).slice(0,4);
- const sel=$('catSel'),list=[...base,...extra];
- sel.innerHTML=`<option value="">Type de dépense…</option>`+list.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+`<option value="__new">+ Autre (écrire)</option>`;
+ const sel=$('catSel'),list=catList(isPro()?'pro':'perso');
+ sel.innerHTML=`<option value="">Type de dépense…</option>`+list.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+`<option value="__new">+ Autre (écrire)</option><option value="__manage">Modifier la liste…</option>`;
  sel.value=S.what==='__new'||list.includes(S.what)?S.what:'';
  $('what').hidden=sel.value!=='__new';
 }
-function setCountry(c){S.country=c;document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
-document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
-$('catSel').addEventListener('change',e=>{S.what=e.target.value;$('what').hidden=S.what!=='__new';if(S.what==='__new')$('what').focus()});
+function renderCats(){
+ const k=S.catScope||'perso';
+ document.querySelectorAll('#catScope button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cs===k));
+ const l=catList(k);
+ $('catList').innerHTML=l.length?l.map(n=>`<div><span>${esc(n)}</span><button data-cdel="${esc(n)}" aria-label="Supprimer ${esc(n)}">✕</button></div>`).join(''):'<p class="empty">Aucun type. Ajoute-en un ci-dessous.</p>';
+}
+$('catScope').addEventListener('click',e=>{const b=e.target.closest('[data-cs]');if(!b)return;S.catScope=b.dataset.cs;renderCats()});
+$('catList').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');if(!b)return;const k=S.catScope||'perso',old=catList(k),n=b.dataset.cdel;
+ setCats(k,old.filter(x=>x!==n));if(S.what===n)S.what='';chips();renderCats();toast(`« ${n} » supprimé`,()=>{setCats(k,old);chips();renderCats()})});
+function catAdd(){const n=$('catNew').value.trim();if(!n)return;const k=S.catScope||'perso',l=catList(k);if(!l.includes(n))setCats(k,[...l,n]);$('catNew').value='';chips();renderCats()}
+$('catAdd').onclick=catAdd;$('catNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catAdd()}});
+$('catReset').onclick=()=>{const k=S.catScope||'perso',old=catList(k);if(S.prefs.cats)delete S.prefs.cats[k];savePrefs();chips();renderCats();toast('Liste remise par défaut',()=>{setCats(k,old);chips();renderCats()})};
+function setCountry(c){S.country=c;document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
+document.querySelectorAll('#pickRow button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
+$('catSel').addEventListener('change',e=>{
+ if(e.target.value==='__manage'){S.catScope=isPro()?'pro':'perso';S.prefs.tab='set';e.target.value=S.what||'';savePrefs();render();$('catsCard').scrollIntoView();return}
+ S.what=e.target.value;$('what').hidden=S.what!=='__new';if(S.what==='__new')$('what').focus()});
 function add(){
  const amount=num($('amt').value);
  if(!(amount>0)){$('amt').focus();return}
  const cat=(S.what==='__new'?$('what').value.trim():S.what)||'Autre',date=$('date').value||today();
+ if(S.what==='__new'&&cat!=='Autre'){const k=isPro()?'pro':'perso',l=catList(k);if(!l.includes(cat))setCats(k,[...l,cat])}
  const c=curCountry();
  put('tx',uid(),{type:'dep',amount,cur:CUR[c],country:c,cat,date,note:'',ts:Date.now()});
  S.month=date.slice(0,7);$('amt').value='';$('what').value='';S.what='';chips();render();
