@@ -77,6 +77,13 @@ select{min-height:52px;border:0;border-radius:14px;background:var(--soft);paddin
 .fxi.soon .fx input:first-child{box-shadow:inset 4px 0 0 var(--blue);font-weight:700;color:var(--blue)}
 .soonb{display:inline-block;background:var(--blue);color:#fff;border-radius:8px;padding:1px 8px;font-size:12px;font-weight:700;margin-right:6px}
 .fxi.soon .fsum{color:var(--blue)}
+.srcrow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--soft);border-radius:16px;padding:4px;gap:4px}
+.srcrow button{min-height:40px;border:0;background:none;border-radius:12px;font-weight:600;color:var(--mute);font-size:14px}
+.srcrow button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px #00000018}
+.line.split{font-size:14px;padding:3px 14px}
+.line.split span:last-child{font-weight:600}
+.tx .move{color:var(--mute)}
+.adjbox .lab{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:-6px}
 .adjbox{background:var(--soft);border-radius:16px;padding:14px;display:grid;gap:10px;margin-top:6px}
 .adjbox p{margin:0;font-size:14px;color:var(--mute)}
 .adjbox p b{color:var(--ink)}
@@ -221,6 +228,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
   <h2 id="addTitle">Noter une dépense</h2>
   <div class="pick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
   <div class="amtrow"><input id="amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
+  <div class="srcrow" id="srcRow" role="group" aria-label="Payé avec" hidden><button data-src="bank" aria-pressed="true">Payé par le compte</button><button data-src="cash" aria-pressed="false">Payé en espèces</button></div>
   <select id="catSel" aria-label="Type de dépense"></select>
   <input id="what" type="text" maxlength="40" placeholder="Écris le type : pharmacie, cadeau…" aria-label="Autre type de dépense" hidden>
   <div class="more">Date <input id="date" type="date" aria-label="Date"></div>
@@ -342,6 +350,7 @@ function fsum(f){
  if(f.start)p.push('à partir de '+ymName(f.start));
  if(f.end)p.push("jusqu'en "+ymName(f.end));
  if(f.day)p.unshift((f.kind==='rev'?'versé le ':'prélevé le ')+f.day+(f.day===1?'er':''));
+ if(f.src==='cash')p.unshift('en espèces');
  const done=f.end&&S.month>f.end;
  if(isSoon(f))return `<span class="soonb">${f.kind==='rev'?'À recevoir':'À venir'}</span>`+p.join(' · ')+' ▾';
  return (done?'<b>Terminé</b> · ':'')+(p.length?p.join(' · '):'Tous les mois')+' ▾';
@@ -357,11 +366,19 @@ function upcoming(c){
  const sum=tot(l),rev=tot(r);
  return{sum,rev,next:l[0],today:country(c).rest+sum-rev};
 }
+// Maroc : part en espèces du mois = retraits + rentrées en espèces − dépenses en espèces (fixes comprises).
+// Le reste est sur le compte.
+function cashMA(ym=S.month){
+ let c=0;
+ for(const t of monthTx(ym))if(t.country==='MA'){const a=conv(t.amount,t.cur||'MAD','MAD');if(t.type==='move')c+=a;else if(t.src==='cash')c+=t.type==='rev'?a:-a}
+ for(const f of S.fixed.values())if(f.country==='MA'&&f.src==='cash'){const a=fconv(f,famt(f,ym),'MAD');c+=f.kind==='rev'?a:-a}
+ return c;
+}
 function country(c,ym=S.month){
  const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
  const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+fconv(f,famt(f,ym),cur),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
- for(const t of monthTx(ym))if(t.country===c){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
+ for(const t of monthTx(ym))if(t.country===c&&t.type!=='move'){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
  return{cur,rev,fix,dep,rest:rev-fix-dep};
 }
 
@@ -379,7 +396,7 @@ function render(){
  $('topView').hidden=$('mainView').hidden=tab==='set'||tab==='graph';$('setView').hidden=tab!=='set';$('graphView').hidden=tab!=='graph';
  if(tab==='graph')renderGraph(mname);
  if(tab==='set')renderCats();
- $('pickRow').hidden=pro;$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
+ $('pickRow').hidden=pro;$('srcRow').hidden=pro||S.country!=='MA';$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
  $('kSol').hidden=!pro;$('kDuo').hidden=pro;$('kSplit').hidden=!pro;
@@ -393,6 +410,7 @@ function render(){
   const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'&&Math.abs(n-Math.round(n))<0.005?0:2,maximumFractionDigits:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
   big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
   for(const [c,el] of [['FR','kFRt'],['MA','kMAt']]){const u=upcoming(c);$(el).innerHTML=u?`aujourd'hui <b>${fmt(u.today,CUR[c])}</b>`:''}
+  {const k=cashMA();$('kMAt').innerHTML+=`${$('kMAt').innerHTML?'<br>':''}compte <b>${fmt(ma.rest-k,'MAD')}</b> · espèces <b>${fmt(k,'MAD')}</b>`}
   $('kSplit').innerHTML='';
  }
 
@@ -410,30 +428,35 @@ function render(){
    ${(u=>u&&u.next?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(up)}
    <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>
    ${up?`<div class="line"><span>Disponible aujourd'hui</span><span class="${up.today<0?'neg':''}" style="font-weight:700">${fmt(up.today,d.cur)}</span></div>`:''}
-   <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}${up?' en fin de mois':''}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>`;
+   <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}${up?' en fin de mois':''}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>
+   ${c==='MA'?(k=>`<div class="line split"><span>dont sur le compte</span><span class="${d.rest-k<0?'neg':''}">${fmt(d.rest-k,'MAD')}</span></div><div class="line split"><span>dont en espèces</span><span class="${k<0?'neg':''}">${fmt(k,'MAD')}</span></div>`)(cashMA()):''}`;
   let top=el.querySelector('.sums');
-  if(!top){el.innerHTML=`<div class="sums"></div><button class="link" data-open="${c}"></button><div class="manage" hidden></div><button class="link" data-adj="${c}">Corriger avec mon vrai reste</button><div class="adjbox" hidden></div>`;top=el.querySelector('.sums')}
+  if(!top){el.innerHTML=`<div class="sums"></div><button class="link" data-open="${c}"></button><div class="manage" hidden></div>${c==='MA'?'<button class="link" data-wd="MA">Retrait d\'espèces</button><div class="adjbox wdbox" hidden></div>':''}<button class="link" data-adj="${c}">Corriger avec mon vrai reste</button><div class="adjbox" hidden></div>`;top=el.querySelector('.sums')}
   top.innerHTML=sums;
   el.querySelector('[data-open]').textContent=S.open[c]?'Fermer':c==='PRO'?'Gérer les recettes et charges fixes':'Gérer mes revenus et charges fixes';
   const man=el.querySelector('.manage');man.hidden=!S.open[c];
   if(S.open[c]&&!man.contains(document.activeElement))man.innerHTML=manageHTML(c);
-  const ab=el.querySelector('.adjbox');ab.hidden=S.adj!==c;el.querySelector('[data-adj]').hidden=S.adj===c;
+  if(c==='MA'){const wb=el.querySelector('.wdbox');wb.hidden=!S.wd;el.querySelector('[data-wd]').hidden=!!S.wd;
+   if(S.wd&&!wb.contains(document.activeElement))wb.innerHTML=`<p>Tu as retiré combien au distributeur ? L'argent passe du compte aux espèces, ton reste ne change pas.</p>
+    <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" id="wdIn" placeholder="0" aria-label="Montant retiré"><span class="cur">MAD</span></div>
+    <div class="row2"><button class="go" data-wdok="1">Ajouter le retrait</button><button class="ghost" data-wdx="1">Annuler</button></div>`}
+  const ab=el.querySelector('.adjbox:not(.wdbox)');ab.hidden=S.adj!==c;el.querySelector('[data-adj]').hidden=S.adj===c;
   if(S.adj===c&&!ab.contains(document.activeElement))ab.innerHTML=adjHTML(c,d,mname);
  }
 
  // dépenses du mois
  $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0];
  const tx=monthTx().filter(t=>(t.type!=='rev'||t.adj)&&(t.country==='PRO')===pro).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
- const nd=tx.filter(t=>t.type!=='rev').length;$('count').textContent=nd?nd+' dépense'+(nd>1?'s':''):'';
+ const nd=tx.filter(t=>t.type==='dep').length;$('count').textContent=nd?nd+' dépense'+(nd>1?'s':''):'';
  // total par poste, chaque devise gardée telle quelle (pas de conversion)
- const by={};for(const t of tx.filter(t=>t.type!=='rev')){const k=t.cat||'Autre',c=t.cur||'EUR';by[k]??={};by[k][c]=(by[k][c]||0)+t.amount}
+ const by={};for(const t of tx.filter(t=>t.type==='dep')){const k=t.cat||'Autre',c=t.cur||'EUR';by[k]??={};by[k][c]=(by[k][c]||0)+t.amount}
  const weight=o=>(o.EUR||0)+(o.MAD||0)/S.prefs.rate;
  $('posts').innerHTML=Object.entries(by).sort((a,b)=>weight(b[1])-weight(a[1])).map(([k,o])=>`<span>${esc(k)} <b>${['EUR','MAD'].filter(c=>o[c]).map(c=>fmt(o[c],c)).join(' + ')}</b></span>`).join('');
  let last='';
  $('list').innerHTML=tx.length?tx.map(t=>{
   let h='';
   if(t.date!==last){last=t.date;const [yy,mm,dd]=t.date.split('-').map(Number);h=`<li class="day">${new Date(yy,mm-1,dd).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</li>`}
-  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${NAME[t.country]||'France'}${t.note?' · '+esc(t.note):''}</small></div><div class="val${t.type==='rev'?' plus':''}">${t.type==='rev'?'+ ':''}${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
+  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${NAME[t.country]||'France'}${t.type==='move'?' · du compte vers les espèces':t.src==='cash'?' · espèces':''}${t.note?' · '+esc(t.note):''}</small></div><div class="val${t.type==='rev'?' plus':t.type==='move'?' move':''}">${t.type==='rev'?'+ ':t.type==='move'?'⇄ ':''}${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
 }
 const PAL=['#ff5b2e','#2f6bff','#12a36b','#a855f7','#f59e0b','#0ea5b7','#e11d74','#64748b'];
 const color=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return PAL[h%PAL.length]};
@@ -441,7 +464,8 @@ function optHTML(id,f){
  const fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0,I=esc(id);
  const btn=(attr,val,cur0,txt)=>`<button data-${attr}="${I}" data-val="${val}" aria-pressed="${cur0===val}">${txt}</button>`;
  const home=CUR[f.country],oth=home==='EUR'?'MAD':'EUR';
- let h=`<div class="lbl">Montant saisi en</div>
+ let h=f.country==='MA'?`<div class="lbl">${f.kind==='rev'?'Reçu':'Payé'}</div><div class="opts">${btn('fsrc','bank',f.src==='cash'?'cash':'bank','Sur le compte')}${btn('fsrc','cash',f.src==='cash'?'cash':'bank','En espèces')}</div>`:'';
+ h+=`<div class="lbl">Montant saisi en</div>
   <div class="opts">${btn('fcur',home,cur,home==='EUR'?'€ (euros)':'MAD (dirhams)')}${btn('fcur',oth,cur,oth==='EUR'?'€ (euros)':'MAD (dirhams)')}</div>`;
  if(cur!==home)h+=`<label>Taux de change pour cette ligne (1 € = … MAD)<input type="text" inputmode="decimal" autocomplete="off" data-fid="${I}" data-f="rate" value="${f.rate?String(f.rate).replace('.',','):''}" placeholder="${S.prefs.rate} (taux de l'appli)"></label>`;
  h+=`<div class="lbl">Je ${f.kind==='rev'?'reçois':'paie'} ce montant</div>
@@ -477,7 +501,7 @@ function renderGraph(mname){
  $('gTot').textContent=fmt(d.fix+d.dep,cur);
  $('gAvg').textContent=fmt(all.reduce((s,x)=>s+x.fix+x.dep,0)/6,cur);
  // répartition du mois
- const by={};for(const t of monthTx())if(t.country===g&&t.type!=='rev'){const k=t.cat||'Autre';by[k]=(by[k]||0)+conv(t.amount,t.cur||cur,cur)}
+ const by={};for(const t of monthTx())if(t.country===g&&t.type==='dep'){const k=t.cat||'Autre';by[k]=(by[k]||0)+conv(t.amount,t.cur||cur,cur)}
  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({k,v}));
  if(d.fix>0)rows.unshift({k:'Charges fixes',v:d.fix,fixe:true});
  const tot=rows.reduce((s,r)=>s+r.v,0),mx=Math.max(1,...rows.map(r=>r.v));
@@ -496,18 +520,45 @@ function renderGraph(mname){
 const adjBase=c=>{const u=upcoming(c);return u?u.today:country(c).rest};
 function adjHTML(c,d,mname){
  const u=d.cur==='EUR'?'€':'MAD',up=upcoming(c);
+ if(c==='MA'){const k=cashMA();return `<p>Regarde ton appli bancaire et compte tes espèces. Remplis ce que tu connais.</p>
+  <div class="lab">Sur le compte${up?" aujourd'hui":''}</div>
+  <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" data-adjin="MA" placeholder="${esc(fmt(adjBase('MA')-k,'MAD'))}" aria-label="Montant sur le compte"><span class="cur">MAD</span></div>
+  <div class="lab">En espèces</div>
+  <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" data-adjcash="MA" placeholder="${esc(fmt(k,'MAD'))}" aria-label="Montant en espèces"><span class="cur">MAD</span></div>
+  <p data-adjprev="MA">L'appli affiche : compte <b>${fmt(adjBase('MA')-k,'MAD')}</b>, espèces <b>${fmt(k,'MAD')}</b>.</p>
+  <div class="row2"><button class="go" data-adjok="MA">Mettre à jour</button><button class="ghost" data-adjx="MA">Annuler</button></div>`}
  return `<p>${up?`Combien as-tu <b>aujourd'hui</b> sur ton compte`:`Combien il te reste <b>vraiment</b> pour finir ${esc(mname.split(' ')[0])}`}${c==='PRO'?' (société)':' en '+esc(NAME[c])} ? Regarde ton relevé ou ton appli bancaire.</p>
   <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" data-adjin="${c}" placeholder="0" aria-label="Montant réel"><span class="cur">${u}</span></div>
   <p data-adjprev="${c}">L'appli affiche actuellement <b>${fmt(adjBase(c),d.cur)}</b>.</p>
   <div class="row2"><button class="go" data-adjok="${c}">Mettre à jour</button><button class="ghost" data-adjx="${c}">Annuler</button></div>`;
 }
+// Maroc : écarts séparés pour le compte et pour les espèces.
+function adjDiffsMA(){
+ const k=cashMA(),bank=num(document.querySelector('[data-adjin="MA"]')?.value),cash=num(document.querySelector('[data-adjcash="MA"]')?.value);
+ return{bank:isNaN(bank)?0:bank-(adjBase('MA')-k),cash:isNaN(cash)?0:cash-k,any:!isNaN(bank)||!isNaN(cash)};
+}
 function adjPreview(c,v){
+ if(c==='MA'){const el=document.querySelector('[data-adjprev="MA"]'),x=adjDiffsMA();if(!el)return;
+  const t=(d,w)=>Math.abs(d)<0.005?'':d<0?`dépense de <b>${fmt(-d,'MAD')}</b> ${w}`:`rentrée de <b>${fmt(d,'MAD')}</b> ${w}`;
+  const p=[t(x.bank,'sur le compte'),t(x.cash,'en espèces')].filter(Boolean);
+  el.innerHTML=!x.any?'Remplis au moins une case.':p.length?'J\'ajoute un ajustement : '+p.join(' et ')+'.':'C\'est déjà juste, rien à corriger.';return}
  const d=country(c),real=num(v),el=document.querySelector(`[data-adjprev="${c}"]`);if(!el)return;
  if(isNaN(real)){el.innerHTML=`L'appli affiche actuellement <b>${fmt(adjBase(c),d.cur)}</b>.`;return}
  const diff=real-adjBase(c);
  el.innerHTML=Math.abs(diff)<0.005?'C\'est déjà juste, rien à corriger.':diff<0?`J'ajoute une dépense « Ajustement » de <b>${fmt(-diff,d.cur)}</b> (ce que tu n'as pas noté).`:`J'ajoute une rentrée « Ajustement » de <b>${fmt(diff,d.cur)}</b>.`;
 }
+function wdApply(){
+ const a=num($('wdIn')?.value);if(!(a>0)){$('wdIn')?.focus();return}
+ const date=S.month===today().slice(0,7)?today():S.month+'-01',id=uid();
+ put('tx',id,{type:'move',amount:a,cur:'MAD',country:'MA',cat:'Retrait d\'espèces',date,ts:Date.now()});
+ S.wd=false;render();toast(`Retrait de ${fmt(a,'MAD')} ajouté`,()=>{put('tx',id,null);render()});
+}
 function adjApply(c){
+ if(c==='MA'){const x=adjDiffsMA();if(!x.any){document.querySelector('[data-adjin="MA"]')?.focus();return}
+  S.adj=null;const last=new Date(+S.month.slice(0,4),+S.month.slice(5),0).getDate(),date=S.month===today().slice(0,7)?today():S.month+'-'+pad(last),ids=[];
+  for(const [d,src] of [[x.bank,''],[x.cash,'cash']])if(Math.abs(d)>=0.005){const id=uid()+src;ids.push(id);
+   put('tx',id,{type:d<0?'dep':'rev',amount:Math.round(Math.abs(d)*100)/100,cur:'MAD',country:'MA',cat:'Ajustement',note:'écart avec mon relevé',date,ts:Date.now(),adj:true,...(src?{src}:{})})}
+  render();toast(ids.length?'Maroc corrigé':'Déjà juste, rien à corriger',ids.length?()=>{ids.forEach(i=>put('tx',i,null));render()}:null);return}
  const inp=document.querySelector(`[data-adjin="${c}"]`),real=num(inp?.value);
  if(isNaN(real)){inp?.focus();return}
  const d=country(c),diff=real-adjBase(c);S.adj=null;
@@ -530,6 +581,11 @@ $('countries').addEventListener('click',e=>{
  const op=e.target.closest('[data-fopt]'),fm=e.target.closest('[data-fm]'),cl=e.target.closest('[data-fclr]');
  const ff=e.target.closest('[data-ffreq]'),fp=e.target.closest('[data-fpay]'),pc=e.target.closest('[data-pcur]');
  const aj=e.target.closest('[data-adj]'),ok=e.target.closest('[data-adjok]'),ax=e.target.closest('[data-adjx]');
+ if(e.target.closest('[data-wd]')){S.wd=true;render();$('wdIn')?.focus();return}
+ if(e.target.closest('[data-wdx]')){S.wd=false;render();return}
+ if(e.target.closest('[data-wdok]')){wdApply();return}
+ const fs=e.target.closest('[data-fsrc]');
+ if(fs){const id=fs.dataset.fsrc,f={...S.fixed.get(id)};if(fs.dataset.val==='cash')f.src='cash';else delete f.src;put('fixed',id,f);const man=e.target.closest('.manage');man.innerHTML=manageHTML(f.country);render();man.querySelector(`[data-fsrc="${id}"][data-val="${fs.dataset.val}"]`)?.focus();return}
  if(aj){S.adj=aj.dataset.adj;render();document.querySelector(`[data-adjin="${S.adj}"]`)?.focus();return}
  if(ok){adjApply(ok.dataset.adjok);return}
  if(ax){S.adj=null;render();return}
@@ -547,9 +603,11 @@ $('countries').addEventListener('click',e=>{
  if(a){const c=a.dataset.c,id=uid();put('fixed',id,{country:c,kind:a.dataset.fadd,name:'',amount:0,cur:CUR[c],ts:Date.now()});const man=a.closest('.manage');man.innerHTML=manageHTML(c);render();man.querySelector(`[data-fid="${id}"]`)?.focus()}
  if(d){const id=d.dataset.fdel,f=S.fixed.get(id);put('fixed',id,null);const man=d.closest('.manage');man.innerHTML=manageHTML(f.country);render();toast('Ligne supprimée',()=>{put('fixed',id,f);man.innerHTML=manageHTML(f.country);render()})}
 });
-$('countries').addEventListener('keydown',e=>{const c=e.target.dataset?.adjin;if(c&&e.key==='Enter'){e.preventDefault();adjApply(c)}});
+$('countries').addEventListener('keydown',e=>{if(e.target.id==='wdIn'&&e.key==='Enter'){e.preventDefault();wdApply();return}
+ if(e.target.dataset?.adjcash&&e.key==='Enter'){e.preventDefault();adjApply('MA');return}
+ const c=e.target.dataset?.adjin;if(c&&e.key==='Enter'){e.preventDefault();adjApply(c)}});
 $('countries').addEventListener('input',e=>{
- if(e.target.dataset.adjin){adjPreview(e.target.dataset.adjin,e.target.value);return}
+ if(e.target.dataset.adjin||e.target.dataset.adjcash){adjPreview(e.target.dataset.adjin||'MA',e.target.value);return}
  const id=e.target.dataset.fid;if(!id)return;const f={...S.fixed.get(id)};
  const k=e.target.dataset.f;
  if(k==='start'||k==='end'){if(e.target.value)f[k]=e.target.value;else delete f[k]}
@@ -566,7 +624,7 @@ $('countries').addEventListener('input',e=>{
 // Types de dépense : liste par défaut + types déjà utilisés, ou la liste que l'utilisateur a modifiée.
 function defaultCats(k){
  const base=k==='pro'?PRO_CHIPS:CHIPS,used={};
- for(const t of S.tx.values())if(t.type!=='rev'&&t.cat&&!t.adj&&(t.country==='PRO')===(k==='pro'))used[t.cat]=(used[t.cat]||0)+1;
+ for(const t of S.tx.values())if(t.type==='dep'&&t.cat&&!t.adj&&(t.country==='PRO')===(k==='pro'))used[t.cat]=(used[t.cat]||0)+1;
  return [...base,...Object.keys(used).filter(x=>!base.includes(x)&&x!=='Autre').sort((a,b)=>used[b]-used[a])];
 }
 const catList=k=>S.prefs.cats?.[k]??defaultCats(k);
@@ -589,7 +647,9 @@ $('catList').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]'
 function catAdd(){const n=$('catNew').value.trim();if(!n)return;const k=S.catScope||'perso',l=catList(k);if(!l.includes(n))setCats(k,[...l,n]);$('catNew').value='';chips();renderCats()}
 $('catAdd').onclick=catAdd;$('catNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catAdd()}});
 $('catReset').onclick=()=>{const k=S.catScope||'perso',old=catList(k);if(S.prefs.cats)delete S.prefs.cats[k];savePrefs();chips();renderCats();toast('Liste remise par défaut',()=>{setCats(k,old);chips();renderCats()})};
-function setCountry(c){S.country=c;document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
+function setSrc(v){S.src=v;document.querySelectorAll('#srcRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===v))}
+document.querySelectorAll('#srcRow button').forEach(b=>b.onclick=()=>setSrc(b.dataset.src));
+function setCountry(c){S.country=c;$('srcRow').hidden=c!=='MA';document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
 document.querySelectorAll('#pickRow button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
 $('catSel').addEventListener('change',e=>{
  if(e.target.value==='__manage'){S.catScope=isPro()?'pro':'perso';S.prefs.tab='set';e.target.value=S.what||'';savePrefs();render();$('catsCard').scrollIntoView();return}
@@ -600,7 +660,7 @@ function add(){
  const cat=(S.what==='__new'?$('what').value.trim():S.what)||'Autre',date=$('date').value||today();
  if(S.what==='__new'&&cat!=='Autre'){const k=isPro()?'pro':'perso',l=catList(k);if(!l.includes(cat))setCats(k,[...l,cat])}
  const c=curCountry();
- put('tx',uid(),{type:'dep',amount,cur:CUR[c],country:c,cat,date,note:'',ts:Date.now()});
+ put('tx',uid(),{type:'dep',amount,cur:CUR[c],country:c,cat,date,note:'',ts:Date.now(),...(c==='MA'&&S.src==='cash'?{src:'cash'}:{})});
  S.month=date.slice(0,7);$('amt').value='';$('what').value='';S.what='';chips();render();
  toast(`${cat} · ${fmt(amount,CUR[c])} ajouté`,null);$('amt').focus();
 }
