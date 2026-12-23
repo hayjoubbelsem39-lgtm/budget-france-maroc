@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f2f2f5,#0b0b0d);--card:light-dark(#fff,#18181c);--ink:light-dark(#111114,#f3f3f6);--mute:light-dark(#71717c,#9a9aa6);--soft:light-dark(#f2f2f5,#232329);--line:light-dark(#ececf0,#2a2a31);--hero:light-dark(#111114,#1f1f25);--acc:#ff5b2e;--acc2:light-dark(#e8461b,#ff7a54);--red:light-dark(#e11d48,#ff6b81);--ok:light-dark(#0f8a4f,#4fd08a)}
+:root{color-scheme:light dark;--blue:light-dark(#2457d6,#7d9bff);--bg:light-dark(#f2f2f5,#0b0b0d);--card:light-dark(#fff,#18181c);--ink:light-dark(#111114,#f3f3f6);--mute:light-dark(#71717c,#9a9aa6);--soft:light-dark(#f2f2f5,#232329);--line:light-dark(#ececf0,#2a2a31);--hero:light-dark(#111114,#1f1f25);--acc:#ff5b2e;--acc2:light-dark(#e8461b,#ff7a54);--red:light-dark(#e11d48,#ff6b81);--ok:light-dark(#0f8a4f,#4fd08a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -74,6 +74,9 @@ select{min-height:52px;border:0;border-radius:14px;background:var(--soft);paddin
 .catl button:hover{background:var(--soft);color:var(--red)}
 .catadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
 .catadd button{min-height:48px;border:0;border-radius:14px;background:var(--acc);color:var(--acct,#fff);font-weight:700;padding:0 16px}
+.fxi.soon .fx input:first-child{box-shadow:inset 4px 0 0 var(--blue);font-weight:700;color:var(--blue)}
+.soonb{display:inline-block;background:var(--blue);color:#fff;border-radius:8px;padding:1px 8px;font-size:12px;font-weight:700;margin-right:6px}
+.fxi.soon .fsum{color:var(--blue)}
 .adjbox{background:var(--soft);border-radius:16px;padding:14px;display:grid;gap:10px;margin-top:6px}
 .adjbox p{margin:0;font-size:14px;color:var(--mute)}
 .adjbox p b{color:var(--ink)}
@@ -324,6 +327,11 @@ function fconv(f,a,to){const from=f.cur||CUR[f.country];if(from===to)return a;co
 const isOff=f=>(+f.amount>0)&&famt(f,S.month)===0;
 const mlist=ms=>{const m=[...ms].sort((a,b)=>a-b),run=m.length>2&&m.every((x,i)=>!i||x===m[i-1]+1);return run?MN[m[0]-1]+' à '+MN[m.at(-1)-1]:m.map(x=>MN[x-1]).join(', ')};
 const ymName=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})};
+function isSoon(f){
+ if(!f.day||famt(f,S.month)<=0||(f.freq&&f.freq!=='m'&&f.pay!=='due'))return false;
+ const now=today().slice(0,7);
+ return S.month>now||(S.month===now&&f.day>+today().slice(8));
+}
 function fsum(f){
  const p=[],fq=f.freq||'m',cur=f.cur||CUR[f.country],a=+f.amount||0,home=CUR[f.country];
  if(cur!==home)p.push(`${fmt(a,cur)} → <b>${fmt(fconv(f,a,home),home)}</b> (1 € = ${String(+f.rate||S.prefs.rate).replace('.',',')} MAD)`);
@@ -335,6 +343,7 @@ function fsum(f){
  if(f.end)p.push("jusqu'en "+ymName(f.end));
  if(f.day)p.unshift((f.kind==='rev'?'versé le ':'prélevé le ')+f.day+(f.day===1?'er':''));
  const done=f.end&&S.month>f.end;
+ if(isSoon(f))return `<span class="soonb">${f.kind==='rev'?'À recevoir':'À venir'}</span>`+p.join(' · ')+' ▾';
  return (done?'<b>Terminé</b> · ':'')+(p.length?p.join(' · '):'Tous les mois')+' ▾';
 }
 // Charges fixes encore à prélever ce mois-ci (seulement pour le mois en cours et les lignes qui ont un jour).
@@ -509,8 +518,8 @@ function adjApply(c){
  render();toast(`Corrigé : ${fmt(real,d.cur)}`,()=>{put('tx',id,null);render()});
 }
 function manageHTML(c){
- const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>(a[1].day||99)-(b[1].day||99)||(a[1].ts||0)-(b[1].ts||0))
-  .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="text" inputmode="decimal" autocomplete="off" value="${+f.amount?String(f.amount).replace('.',','):''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
+ const list=k=>[...S.fixed].filter(([,f])=>f.country===c&&f.kind===k).sort((a,b)=>isSoon(b[1])-isSoon(a[1])||(a[1].day||99)-(b[1].day||99)||(a[1].ts||0)-(b[1].ts||0))
+  .map(([id,f])=>`<div class="fxi${isOff(f)?' off':''}${isSoon(f)?' soon':''}"><div class="fx"><input data-fid="${esc(id)}" data-f="name" value="${esc(f.name)}" placeholder="${c==='PRO'?(k==='rev'?'Facturation client…':'Loyer bureau, comptable…'):(k==='rev'?'Salaire…':'Loyer, charges…')}" aria-label="Nom"><input data-fid="${esc(id)}" data-f="amount" type="text" inputmode="decimal" autocomplete="off" value="${+f.amount?String(f.amount).replace('.',','):''}" placeholder="${(f.cur||CUR[c])==='EUR'?'€':'MAD'}" aria-label="Montant"><button data-fdel="${esc(id)}" aria-label="Supprimer">✕</button></div>
    <button class="fsum" data-fopt="${esc(id)}" data-sum="${esc(id)}" aria-expanded="${!!S.opt[id]}">${fsum(f)}</button>
    ${S.opt[id]?optHTML(id,f):''}</div>`).join('');
  return `<h3>${c==='PRO'?'Recettes':'Revenus'}</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter ${c==='PRO'?'une recette':'un revenu'}</button>
@@ -549,7 +558,7 @@ $('countries').addEventListener('input',e=>{
  else f[k]=k==='amount'?(num(e.target.value)||0):e.target.value;
  put('fixed',id,f,false);render();
  const sm=e.target.closest('.fxi')?.querySelector('.fsum');if(sm)sm.innerHTML=fsum(f);
- e.target.closest('.fxi')?.classList.toggle('off',isOff(f));
+ e.target.closest('.fxi')?.classList.toggle('off',isOff(f));e.target.closest('.fxi')?.classList.toggle('soon',isSoon(f));
  if(k==='amount'){const o=e.target.closest('.fxi')?.querySelector('[data-fpay][data-val=smooth]');if(o&&f.freq&&f.freq!=='m')o.innerHTML='Réparti chaque mois<br>'+fmt((+f.amount||0)/DIV[f.freq],f.cur||CUR[f.country])+' / mois'}
 });
 
