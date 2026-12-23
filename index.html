@@ -396,7 +396,7 @@ function render(){
  $('topView').hidden=$('mainView').hidden=tab==='set'||tab==='graph';$('setView').hidden=tab!=='set';$('graphView').hidden=tab!=='graph';
  if(tab==='graph')renderGraph(mname);
  if(tab==='set')renderCats();
- $('pickRow').hidden=pro;$('srcRow').hidden=pro||S.country!=='MA';$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
+ $('pickRow').hidden=pro;$('srcRow').hidden=pro||S.country!=='MA'||S.what==='__wd';$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
  $('kSol').hidden=!pro;$('kDuo').hidden=pro;$('kSplit').hidden=!pro;
@@ -631,9 +631,12 @@ const catList=k=>S.prefs.cats?.[k]??defaultCats(k);
 function setCats(k,arr){S.prefs.cats={...(S.prefs.cats||{}),[k]:arr};savePrefs()}
 function chips(){
  const sel=$('catSel'),list=catList(isPro()?'pro':'perso');
- sel.innerHTML=`<option value="">Type de dépense…</option>`+list.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+`<option value="__new">+ Autre (écrire)</option><option value="__manage">Modifier la liste…</option>`;
- sel.value=S.what==='__new'||list.includes(S.what)?S.what:'';
+ const wd=!isPro()&&S.country==='MA';
+ sel.innerHTML=`<option value="">Type de dépense…</option>`+(wd?`<option value="__wd">⇄ Retrait d'espèces (distributeur)</option>`:'')+list.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')+`<option value="__new">+ Autre (écrire)</option><option value="__manage">Modifier la liste…</option>`;
+ sel.value=S.what==='__new'||(wd&&S.what==='__wd')||list.includes(S.what)?S.what:'';
+ if(S.what==='__wd'&&!wd)S.what='';
  $('what').hidden=sel.value!=='__new';
+ wdMode();
 }
 function renderCats(){
  const k=S.catScope||'perso';
@@ -647,17 +650,28 @@ $('catList').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]'
 function catAdd(){const n=$('catNew').value.trim();if(!n)return;const k=S.catScope||'perso',l=catList(k);if(!l.includes(n))setCats(k,[...l,n]);$('catNew').value='';chips();renderCats()}
 $('catAdd').onclick=catAdd;$('catNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catAdd()}});
 $('catReset').onclick=()=>{const k=S.catScope||'perso',old=catList(k);if(S.prefs.cats)delete S.prefs.cats[k];savePrefs();chips();renderCats();toast('Liste remise par défaut',()=>{setCats(k,old);chips();renderCats()})};
+// En mode retrait : pas de choix compte/espèces, et le bouton dit ce qu'il fait.
+function wdMode(){const on=S.what==='__wd';$('srcRow').hidden=isPro()||S.country!=='MA'||on;$('save').textContent=on?'Ajouter le retrait':'Ajouter'}
+const isWd=cat=>/^retraits?\b/i.test(cat.normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 function setSrc(v){S.src=v;document.querySelectorAll('#srcRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===v))}
 document.querySelectorAll('#srcRow button').forEach(b=>b.onclick=()=>setSrc(b.dataset.src));
-function setCountry(c){S.country=c;$('srcRow').hidden=c!=='MA';document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
+function setCountry(c){S.country=c;$('srcRow').hidden=c!=='MA';if($('catSel').options.length)chips();document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
 document.querySelectorAll('#pickRow button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
 $('catSel').addEventListener('change',e=>{
  if(e.target.value==='__manage'){S.catScope=isPro()?'pro':'perso';S.prefs.tab='set';e.target.value=S.what||'';savePrefs();render();$('catsCard').scrollIntoView();return}
- S.what=e.target.value;$('what').hidden=S.what!=='__new';if(S.what==='__new')$('what').focus()});
+ S.what=e.target.value;wdMode();$('what').hidden=S.what!=='__new';if(S.what==='__new')$('what').focus()});
 function add(){
  const amount=num($('amt').value);
  if(!(amount>0)){$('amt').focus();return}
- const cat=(S.what==='__new'?$('what').value.trim():S.what)||'Autre',date=$('date').value||today();
+ const date0=$('date').value||today();
+ // Retrait d'espèces au Maroc (choisi dans la liste, ou écrit « Retrait ») : l'argent passe du compte aux espèces.
+ const typed=S.what==='__new'?$('what').value.trim():S.what;
+ if(!isPro()&&S.country==='MA'&&(S.what==='__wd'||(typed&&isWd(typed)))){
+  const id=uid();put('tx',id,{type:'move',amount,cur:'MAD',country:'MA',cat:"Retrait d'espèces",date:date0,ts:Date.now()});
+  S.month=date0.slice(0,7);$('amt').value='';$('what').value='';S.what='';chips();render();
+  toast(`Retrait de ${fmt(amount,'MAD')} ajouté`,()=>{put('tx',id,null);render()});$('amt').focus();return;
+ }
+ const cat=(S.what==='__new'?$('what').value.trim():S.what)||'Autre',date=date0;
  if(S.what==='__new'&&cat!=='Autre'){const k=isPro()?'pro':'perso',l=catList(k);if(!l.includes(cat))setCats(k,[...l,cat])}
  const c=curCountry();
  put('tx',uid(),{type:'dep',amount,cur:CUR[c],country:c,cat,date,note:'',ts:Date.now(),...(c==='MA'&&S.src==='cash'?{src:'cash'}:{})});
