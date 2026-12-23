@@ -84,6 +84,16 @@ select{min-height:52px;border:0;border-radius:14px;background:var(--soft);paddin
 .line.split span:last-child{font-weight:600}
 .tx .move{color:var(--mute)}
 .adjbox .lab{font-size:13px;font-weight:600;color:var(--ink);margin-bottom:-6px}
+.mpick{margin:0 0 14px}
+.mpick button{min-height:48px;font-size:16px}
+.duo>div{cursor:pointer;transition:box-shadow .15s}
+.duo>div.on{box-shadow:inset 0 0 0 2px var(--acc)}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+.acts button{min-height:44px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);font-weight:600;font-size:14px;padding:4px 8px;line-height:1.2}
+.acts button[aria-expanded=true]{background:var(--acc);color:var(--acct,#fff)}
+.ct .det{margin-top:4px}
+.ct .link{font-size:14px;padding-top:6px}
+.more2{width:100%;margin-top:8px;min-height:44px;border:0;border-radius:12px;background:var(--soft);color:var(--acc2);font-weight:600}
 .adjbox{background:var(--soft);border-radius:16px;padding:14px;display:grid;gap:10px;margin-top:6px}
 .adjbox p{margin:0;font-size:14px;color:var(--mute)}
 .adjbox p b{color:var(--ink)}
@@ -224,9 +234,9 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 </header>
 
 <main class="wrap" id="mainView">
+ <div class="pick mpick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
  <section class="card add">
   <h2 id="addTitle">Noter une dépense</h2>
-  <div class="pick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
   <div class="amtrow"><input id="amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
   <div class="srcrow" id="srcRow" role="group" aria-label="Payé avec" hidden><button data-src="bank" aria-pressed="true">Payé par le compte</button><button data-src="cash" aria-pressed="false">Payé en espèces</button></div>
   <select id="catSel" aria-label="Type de dépense"></select>
@@ -239,8 +249,10 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
 
  <section class="card">
   <div class="head"><h2 id="lTitle">Dépenses du mois</h2><span class="note" id="count"></span></div>
-  <div class="posts" id="posts"></div>
+  <button class="link" id="postsT" aria-expanded="false"></button>
+  <div class="posts" id="posts" hidden></div>
   <ul id="list"></ul>
+  <button class="more2" id="listMore" hidden></button>
  </section>
 </main>
 
@@ -419,54 +431,60 @@ function render(){
   const big=(el,n,c)=>{const x=$(el);x.className='num'+(n<0?' neg':'');x.innerHTML=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:c==='MAD'&&Math.abs(n-Math.round(n))<0.005?0:2,maximumFractionDigits:2}).format(n)+`<small>${c==='EUR'?'€':'MAD'}</small>`};
   big('kFR',fr.rest,'EUR');big('kMA',ma.rest,'MAD');
   for(const [c,el] of [['FR','kFRt'],['MA','kMAt']]){const u=upcoming(c);$(el).innerHTML=u?`aujourd'hui <b>${fmt(u.today,CUR[c])}</b>`:''}
-  {const k=cashMA();$('kMAt').innerHTML+=`${$('kMAt').innerHTML?'<br>':''}compte <b>${fmt(ma.rest-k,'MAD')}</b> · espèces <b>${fmt(k,'MAD')}</b>`}
+  $('kFR').parentElement.classList.toggle('on',S.country==='FR');$('kMA').parentElement.classList.toggle('on',S.country==='MA');
   $('kSplit').innerHTML='';
  }
 
  // cartes pays (on ne redessine pas une carte dont un champ a le focus)
- const host=$('countries'),cards=pro?[['PRO',so]]:[['FR',fr],['MA',ma]];
+ const host=$('countries'),cards=pro?[['PRO',so]]:S.country==='MA'?[['MA',ma]]:[['FR',fr]];S.det??={};
  host.querySelectorAll('[data-ct]').forEach(el=>{if(!cards.some(([c])=>c===el.dataset.ct))el.remove()});
  for(const [c,d] of cards){
   let el=host.querySelector(`[data-ct=${c}]`);
   if(!el){el=document.createElement('div');el.className='card ct';el.dataset.ct=c;host.append(el)}
   const up=upcoming(c);
   const head=`<h2>${c==='PRO'?'Ma société':NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
-  const sums=`${head}
-   ${c!=='PRO'&&S.month>carryStart()?`<div class="line"><span>Report de ${esc(new Date(addM(S.month,-1)+'-15').toLocaleDateString('fr-FR',{month:'long'}))}</span><span class="${d.open<0?'neg':''}">${d.open<0?'− ':''}${fmt(Math.abs(d.open),d.cur)}</span></div>`:''}
+  const det=`${c!=='PRO'&&S.month>carryStart()?`<div class="line"><span>Report de ${esc(new Date(addM(S.month,-1)+'-15').toLocaleDateString('fr-FR',{month:'long'}))}</span><span class="${d.open<0?'neg':''}">${d.open<0?'− ':''}${fmt(Math.abs(d.open),d.cur)}</span></div>`:''}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
    ${(u=>u&&u.next?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(up)}
-   <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>
-   ${up?`<div class="line"><span>Disponible aujourd'hui</span><span class="${up.today<0?'neg':''}" style="font-weight:700">${fmt(up.today,d.cur)}</span></div>`:''}
+   <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>`;
+  const sums=`${head}
    <div class="line total"><span>${c==='PRO'?'Résultat':'Reste'}${up?' en fin de mois':''}</span><span class="${d.rest<0?'neg':''}">${fmt(d.rest,d.cur)}</span></div>
-   ${c==='MA'?(k=>`<div class="line split"><span>dont sur le compte</span><span class="${d.rest-k<0?'neg':''}">${fmt(d.rest-k,'MAD')}</span></div><div class="line split"><span>dont en espèces</span><span class="${k<0?'neg':''}">${fmt(k,'MAD')}</span></div>`)(cashMA()):''}`;
+   ${up?`<div class="line split"><span>Disponible aujourd'hui</span><span class="${up.today<0?'neg':''}">${fmt(up.today,d.cur)}</span></div>`:''}
+   ${c==='MA'?(k=>`<div class="line split"><span>dont sur le compte</span><span class="${d.rest-k<0?'neg':''}">${fmt(d.rest-k,'MAD')}</span></div><div class="line split"><span>dont en espèces</span><span class="${k<0?'neg':''}">${fmt(k,'MAD')}</span></div>`)(cashMA()):''}
+   <button class="link" data-det="${c}" aria-expanded="${!!S.det[c]}">${S.det[c]?'Masquer le détail ▴':'Voir le détail ▾'}</button>
+   ${S.det[c]?`<div class="det">${det}</div>`:''}`;
   let top=el.querySelector('.sums');
-  if(!top){el.innerHTML=`<div class="sums"></div><button class="link" data-open="${c}"></button><div class="manage" hidden></div>${c==='MA'?'<button class="link" data-wd="MA">Retrait d\'espèces</button><div class="adjbox wdbox" hidden></div>':''}<button class="link" data-adj="${c}">Corriger avec mon vrai reste</button><div class="adjbox" hidden></div>`;top=el.querySelector('.sums')}
+  if(!top){el.innerHTML=`<div class="sums"></div><div class="acts"><button data-open="${c}"></button>${c==='MA'?'<button data-wd="MA">Retrait</button>':''}<button data-adj="${c}">Corriger</button></div><div class="manage" hidden></div>${c==='MA'?'<div class="adjbox wdbox" hidden></div>':''}<div class="adjbox" hidden></div>`;top=el.querySelector('.sums')}
   top.innerHTML=sums;
-  el.querySelector('[data-open]').textContent=S.open[c]?'Fermer':c==='PRO'?'Gérer les recettes et charges fixes':'Gérer mes revenus et charges fixes';
+  {const o=el.querySelector('[data-open]');o.textContent=c==='PRO'?'Recettes et charges':'Revenus & charges';o.setAttribute('aria-expanded',!!S.open[c])}
   const man=el.querySelector('.manage');man.hidden=!S.open[c];
   if(S.open[c]&&!man.contains(document.activeElement))man.innerHTML=manageHTML(c);
-  if(c==='MA'){const wb=el.querySelector('.wdbox');wb.hidden=!S.wd;el.querySelector('[data-wd]').hidden=!!S.wd;
+  if(c==='MA'){const wb=el.querySelector('.wdbox');wb.hidden=!S.wd;el.querySelector('[data-wd]').setAttribute('aria-expanded',!!S.wd);
    if(S.wd&&!wb.contains(document.activeElement))wb.innerHTML=`<p>Tu as retiré combien au distributeur ? L'argent passe du compte aux espèces, ton reste ne change pas.</p>
     <div class="amtrow"><input type="text" inputmode="decimal" autocomplete="off" id="wdIn" placeholder="0" aria-label="Montant retiré"><span class="cur">MAD</span></div>
     <div class="row2"><button class="go" data-wdok="1">Ajouter le retrait</button><button class="ghost" data-wdx="1">Annuler</button></div>`}
-  const ab=el.querySelector('.adjbox:not(.wdbox)');ab.hidden=S.adj!==c;el.querySelector('[data-adj]').hidden=S.adj===c;
+  const ab=el.querySelector('.adjbox:not(.wdbox)');ab.hidden=S.adj!==c;el.querySelector('[data-adj]').setAttribute('aria-expanded',S.adj===c);
   if(S.adj===c&&!ab.contains(document.activeElement))ab.innerHTML=adjHTML(c,d,mname);
  }
 
  // dépenses du mois
- $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0];
- const tx=monthTx().filter(t=>(t.type!=='rev'||t.adj)&&(t.country==='PRO')===pro).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+ $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0]+(pro?'':' · '+NAME[S.country]);
+ const tx=monthTx().filter(t=>(t.type!=='rev'||t.adj)&&(pro?t.country==='PRO':t.country===S.country)).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
  const nd=tx.filter(t=>t.type==='dep').length;$('count').textContent=nd?nd+' dépense'+(nd>1?'s':''):'';
  // total par poste, chaque devise gardée telle quelle (pas de conversion)
  const by={};for(const t of tx.filter(t=>t.type==='dep')){const k=t.cat||'Autre',c=t.cur||'EUR';by[k]??={};by[k][c]=(by[k][c]||0)+t.amount}
  const weight=o=>(o.EUR||0)+(o.MAD||0)/S.prefs.rate;
  $('posts').innerHTML=Object.entries(by).sort((a,b)=>weight(b[1])-weight(a[1])).map(([k,o])=>`<span>${esc(k)} <b>${['EUR','MAD'].filter(c=>o[c]).map(c=>fmt(o[c],c)).join(' + ')}</b></span>`).join('');
+ const np=Object.keys(by).length;$('postsT').hidden=!np;$('posts').hidden=!S.showPosts||!np;
+ $('postsT').textContent=S.showPosts?'Masquer le total par type ▴':`Voir le total par type (${np}) ▾`;$('postsT').setAttribute('aria-expanded',!!S.showPosts);
+ const LIM=10,shown=S.allTx?tx:tx.slice(0,LIM);
+ $('listMore').hidden=tx.length<=LIM;$('listMore').textContent=S.allTx?'Voir moins':`Voir tout (${tx.length})`;
  let last='';
- $('list').innerHTML=tx.length?tx.map(t=>{
+ $('list').innerHTML=tx.length?shown.map(t=>{
   let h='';
   if(t.date!==last){last=t.date;const [yy,mm,dd]=t.date.split('-').map(Number);h=`<li class="day">${new Date(yy,mm-1,dd).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</li>`}
-  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${NAME[t.country]||'France'}${t.type==='move'?' · du compte vers les espèces':t.src==='cash'?' · espèces':''}${t.note?' · '+esc(t.note):''}</small></div><div class="val${t.type==='rev'?' plus':t.type==='move'?' move':''}">${t.type==='rev'?'+ ':t.type==='move'?'⇄ ':''}${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
+  return h+`<li class="tx"><span class="ic" style="background:${color(t.cat||'Autre')}">${esc((t.cat||'A').charAt(0).toUpperCase())}</span><div class="what">${esc(t.cat||'Autre')}<small>${[t.type==='move'?'du compte vers les espèces':t.src==='cash'?'espèces':t.country==='MA'?'compte':'',t.note?esc(t.note):''].filter(Boolean).join(' · ')}</small></div><div class="val${t.type==='rev'?' plus':t.type==='move'?' move':''}">${t.type==='rev'?'+ ':t.type==='move'?'⇄ ':''}${fmt(t.amount,t.cur)}</div><button data-del="${esc(t.id)}" aria-label="Supprimer">✕</button></li>`}).join(''):'<li class="empty">Aucune dépense notée ce mois-ci.</li>';
 }
 const PAL=['#ff5b2e','#2f6bff','#12a36b','#a855f7','#f59e0b','#0ea5b7','#e11d74','#64748b'];
 const color=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return PAL[h%PAL.length]};
@@ -586,17 +604,21 @@ function manageHTML(c){
  return `<h3>${c==='PRO'?'Recettes':'Revenus'}</h3>${list('rev')}<button class="addfx" data-fadd="rev" data-c="${c}">+ Ajouter ${c==='PRO'?'une recette':'un revenu'}</button>
   <h3>Charges fixes</h3>${list('dep')}<button class="addfx" data-fadd="dep" data-c="${c}">+ Ajouter une charge fixe</button>`;
 }
+$('postsT').onclick=()=>{S.showPosts=!S.showPosts;render()};
+$('listMore').onclick=()=>{S.allTx=!S.allTx;render()};
+$('kFR').parentElement.onclick=()=>{setCountry('FR');render()};$('kMA').parentElement.onclick=()=>{setCountry('MA');render()};
 $('countries').addEventListener('click',e=>{
+ const dt=e.target.closest('[data-det]');if(dt){S.det[dt.dataset.det]=!S.det[dt.dataset.det];render();return}
  const o=e.target.closest('[data-open]'),a=e.target.closest('[data-fadd]'),d=e.target.closest('[data-fdel]');
  const op=e.target.closest('[data-fopt]'),fm=e.target.closest('[data-fm]'),cl=e.target.closest('[data-fclr]');
  const ff=e.target.closest('[data-ffreq]'),fp=e.target.closest('[data-fpay]'),pc=e.target.closest('[data-pcur]');
  const aj=e.target.closest('[data-adj]'),ok=e.target.closest('[data-adjok]'),ax=e.target.closest('[data-adjx]');
- if(e.target.closest('[data-wd]')){S.wd=true;render();$('wdIn')?.focus();return}
+ if(e.target.closest('[data-wd]')){S.wd=!S.wd;S.adj=null;render();if(S.wd)$('wdIn')?.focus();return}
  if(e.target.closest('[data-wdx]')){S.wd=false;render();return}
  if(e.target.closest('[data-wdok]')){wdApply();return}
  const fs=e.target.closest('[data-fsrc]');
  if(fs){const id=fs.dataset.fsrc,f={...S.fixed.get(id)};if(fs.dataset.val==='cash')f.src='cash';else delete f.src;put('fixed',id,f);const man=e.target.closest('.manage');man.innerHTML=manageHTML(f.country);render();man.querySelector(`[data-fsrc="${id}"][data-val="${fs.dataset.val}"]`)?.focus();return}
- if(aj){S.adj=aj.dataset.adj;render();document.querySelector(`[data-adjin="${S.adj}"]`)?.focus();return}
+ if(aj){S.adj=S.adj===aj.dataset.adj?null:aj.dataset.adj;S.wd=false;render();if(S.adj)document.querySelector(`[data-adjin="${S.adj}"]`)?.focus();return}
  if(ok){adjApply(ok.dataset.adjok);return}
  if(ax){S.adj=null;render();return}
  const fc=e.target.closest('[data-fcur]');
@@ -665,8 +687,8 @@ function wdMode(){const on=S.what==='__wd';$('srcRow').hidden=isPro()||S.country
 const isWd=cat=>/^retraits?\b/i.test(cat.normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 function setSrc(v){S.src=v;document.querySelectorAll('#srcRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===v))}
 document.querySelectorAll('#srcRow button').forEach(b=>b.onclick=()=>setSrc(b.dataset.src));
-function setCountry(c){S.country=c;$('srcRow').hidden=c!=='MA';if($('catSel').options.length)chips();document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
-document.querySelectorAll('#pickRow button').forEach(b=>b.onclick=()=>setCountry(b.dataset.c));
+function setCountry(c){const ch=S.country!==c;S.country=c;if(ch){S.allTx=false;S.adj=null;S.wd=false}$('srcRow').hidden=c!=='MA';if($('catSel').options.length)chips();document.querySelectorAll('#pickRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));$('curL').textContent=c==='FR'?'€':'MAD'}
+document.querySelectorAll('#pickRow button').forEach(b=>b.onclick=()=>{setCountry(b.dataset.c);render()});
 $('catSel').addEventListener('change',e=>{
  if(e.target.value==='__manage'){S.catScope=isPro()?'pro':'perso';S.prefs.tab='set';e.target.value=S.what||'';savePrefs();render();$('catsCard').scrollIntoView();return}
  S.what=e.target.value;wdMode();$('what').hidden=S.what!=='__new';if(S.what==='__new')$('what').focus()});
