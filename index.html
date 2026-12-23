@@ -368,13 +368,22 @@ function upcoming(c){
 }
 // Maroc : part en espèces du mois = retraits + rentrées en espèces − dépenses en espèces (fixes comprises).
 // Le reste est sur le compte.
-function cashMA(ym=S.month){
+function cashMA(ym=S.month){return cashMonth(ym)+carried('MA',ym,cashMonth)}
+function cashMonth(ym){
  let c=0;
  for(const t of monthTx(ym))if(t.country==='MA'){const a=conv(t.amount,t.cur||'MAD','MAD');if(t.type==='move')c+=a;else if(t.src==='cash')c+=t.type==='rev'?a:-a}
  for(const f of S.fixed.values())if(f.country==='MA'&&f.src==='cash'){const a=fconv(f,famt(f,ym),'MAD');c+=f.kind==='rev'?a:-a}
  return c;
 }
+// Report d'un mois à l'autre (France et Maroc) : le reste de fin de mois devient le solde de départ du mois suivant.
+// Il part du mois où la fonction a été activée (S.prefs.carry) ; avant, le solde de départ est 0.
+function carryStart(){if(!S.prefs.carry){S.prefs.carry=today().slice(0,7);savePrefs()}return S.prefs.carry}
+function carried(c,ym,fn){if(c==='PRO')return 0;let o=0;for(let m=carryStart();m<ym;m=addM(m,1))o+=fn(m);return o}
 function country(c,ym=S.month){
+ const r=monthRes(c,ym),open=carried(c,ym,m=>monthRes(c,m).rest);
+ return{...r,open,rest:r.rest+open};
+}
+function monthRes(c,ym=S.month){
  const cur=CUR[c],fx=[...S.fixed.values()].filter(f=>f.country===c);
  const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+fconv(f,famt(f,ym),cur),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
@@ -423,6 +432,7 @@ function render(){
   const up=upcoming(c);
   const head=`<h2>${c==='PRO'?'Ma société':NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
   const sums=`${head}
+   ${c!=='PRO'&&S.month>carryStart()?`<div class="line"><span>Report de ${esc(new Date(addM(S.month,-1)+'-15').toLocaleDateString('fr-FR',{month:'long'}))}</span><span class="${d.open<0?'neg':''}">${d.open<0?'− ':''}${fmt(Math.abs(d.open),d.cur)}</span></div>`:''}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
    ${(u=>u&&u.next?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(up)}
@@ -494,10 +504,10 @@ function vbars(el,data,neg){
   <span class="m">${esc(d.lbl)}</span></button>`).join('');
 }
 function renderGraph(mname){
- const g=S.gscope||'FR',d=country(g),cur=d.cur,u=cur==='EUR'?'en euros':'en dirhams';
+ const g=S.gscope||'FR',d=monthRes(g),cur=d.cur,u=cur==='EUR'?'en euros':'en dirhams';
  $('gMonth').textContent=mname;
  document.querySelectorAll('#gScope button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===g));
- const months=[5,4,3,2,1,0].map(i=>addM(S.month,-i)),all=months.map(ym=>({ym,...country(g,ym)}));
+ const months=[5,4,3,2,1,0].map(i=>addM(S.month,-i)),all=months.map(ym=>({ym,...monthRes(g,ym)}));
  $('gTot').textContent=fmt(d.fix+d.dep,cur);
  $('gAvg').textContent=fmt(all.reduce((s,x)=>s+x.fix+x.dep,0)/6,cur);
  // répartition du mois
