@@ -237,6 +237,7 @@ footer{padding:22px 14px calc(40px + env(safe-area-inset-bottom))}
  <div class="pick mpick" id="pickRow" role="group" aria-label="Pays"><button data-c="FR" aria-pressed="true">France</button><button data-c="MA" aria-pressed="false">Maroc</button></div>
  <section class="card add">
   <h2 id="addTitle">Noter une dépense</h2>
+  <div class="srcrow" id="kindRow" role="group" aria-label="Type"><button data-kind="dep" aria-pressed="true">Dépense</button><button data-kind="rev" aria-pressed="false">Rentrée exceptionnelle</button></div>
   <div class="amtrow"><input id="amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Montant"><span class="cur" id="curL">€</span></div>
   <div class="srcrow" id="srcRow" role="group" aria-label="Payé avec" hidden><button data-src="bank" aria-pressed="true">Payé par le compte</button><button data-src="cash" aria-pressed="false">Payé en espèces</button></div>
   <select id="catSel" aria-label="Type de dépense"></select>
@@ -400,7 +401,8 @@ function monthRes(c,ym=S.month){
  const sum=k=>fx.filter(f=>f.kind===k).reduce((s,f)=>s+fconv(f,famt(f,ym),cur),0);
  let rev=sum('rev'),fix=sum('dep'),dep=0;
  for(const t of monthTx(ym))if(t.country===c&&t.type!=='move'){const a=conv(t.amount,t.cur||cur,cur);t.type==='rev'?rev+=a:dep+=a}
- return{cur,rev,fix,dep,rest:rev-fix-dep};
+ let exc=0;for(const t of monthTx(ym))if(t.country===c&&t.type==='rev'&&!t.adj)exc+=conv(t.amount,t.cur||cur,cur);
+ return{cur,rev,fix,dep,exc,rest:rev-fix-dep};
 }
 
 // ---------- rendu ----------
@@ -417,7 +419,7 @@ function render(){
  $('topView').hidden=$('mainView').hidden=tab==='set'||tab==='graph';$('setView').hidden=tab!=='set';$('graphView').hidden=tab!=='graph';
  if(tab==='graph')renderGraph(mname);
  if(tab==='set')renderCats();
- $('pickRow').hidden=pro;$('srcRow').hidden=pro||S.country!=='MA'||S.what==='__wd';$('addTitle').textContent=pro?'Noter une dépense pro':'Noter une dépense';
+ $('pickRow').hidden=pro;wdMode();
  $('curL').textContent=CUR[curCountry()]==='EUR'?'€':'MAD';
  const fr=country('FR'),ma=country('MA'),so=country('PRO');
  $('kSol').hidden=!pro;$('kDuo').hidden=pro;$('kSplit').hidden=!pro;
@@ -445,6 +447,7 @@ function render(){
   const head=`<h2>${c==='PRO'?'Ma société':NAME[c]}<small>en ${d.cur==='EUR'?'€':'MAD'}</small></h2>`;
   const det=`${c!=='PRO'&&S.month>carryStart()?`<div class="line"><span>Report de ${esc(new Date(addM(S.month,-1)+'-15').toLocaleDateString('fr-FR',{month:'long'}))}</span><span class="${d.open<0?'neg':''}">${d.open<0?'− ':''}${fmt(Math.abs(d.open),d.cur)}</span></div>`:''}
    <div class="line"><span>${c==='PRO'?'Recettes':'Revenus'}</span><span>${fmt(d.rev,d.cur)}</span></div>
+   ${d.exc?`<div class="line sub"><span>dont exceptionnel</span><span>${fmt(d.exc,d.cur)}</span></div>`:''}
    <div class="line"><span>Charges fixes</span><span>− ${fmt(d.fix,d.cur)}</span></div>
    ${(u=>u&&u.next?`<div class="line sub"><span>dont à venir · prochain : ${esc(u.next.name||'charge')} le ${u.next.day}</span><span>${fmt(u.sum,d.cur)}</span></div>`:'')(up)}
    <div class="line"><span>Dépenses du mois</span><span>− ${fmt(d.dep,d.cur)}</span></div>`;
@@ -469,8 +472,9 @@ function render(){
  }
 
  // dépenses du mois
- $('lTitle').textContent=(pro?'Dépenses pro de ':'Dépenses de ')+mname.split(' ')[0]+(pro?'':' · '+NAME[S.country]);
- const tx=monthTx().filter(t=>(t.type!=='rev'||t.adj)&&(pro?t.country==='PRO':t.country===S.country)).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+
+ const tx=monthTx().filter(t=>(pro?t.country==='PRO':t.country===S.country)).sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||0)-(a.ts||0));
+ $('lTitle').textContent=(tx.some(t=>t.type==='rev'&&!t.adj)?(pro?'Dépenses et recettes de ':'Dépenses et rentrées de '):(pro?'Dépenses pro de ':'Dépenses de '))+mname.split(' ')[0]+(pro?'':' · '+NAME[S.country]);
  const nd=tx.filter(t=>t.type==='dep').length;$('count').textContent=nd?nd+' dépense'+(nd>1?'s':''):'';
  // total par poste, chaque devise gardée telle quelle (pas de conversion)
  const by={};for(const t of tx.filter(t=>t.type==='dep')){const k=t.cat||'Autre',c=t.cur||'EUR';by[k]??={};by[k][c]=(by[k][c]||0)+t.amount}
@@ -683,7 +687,19 @@ function catAdd(){const n=$('catNew').value.trim();if(!n)return;const k=S.catSco
 $('catAdd').onclick=catAdd;$('catNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();catAdd()}});
 $('catReset').onclick=()=>{const k=S.catScope||'perso',old=catList(k);if(S.prefs.cats)delete S.prefs.cats[k];savePrefs();chips();renderCats();toast('Liste remise par défaut',()=>{setCats(k,old);chips();renderCats()})};
 // En mode retrait : pas de choix compte/espèces, et le bouton dit ce qu'il fait.
-function wdMode(){const on=S.what==='__wd';$('srcRow').hidden=isPro()||S.country!=='MA'||on;$('save').textContent=on?'Ajouter le retrait':'Ajouter'}
+// Formulaire de saisie : dépense, retrait (Maroc) ou rentrée exceptionnelle (prime, remboursement, vente…).
+function wdMode(){
+ const rev=S.kind==='rev',on=!rev&&S.what==='__wd',pro=isPro();
+ document.querySelectorAll('#kindRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===(rev?'rev':'dep')));
+ $('kindRow').querySelector('[data-kind=rev]').textContent=pro?'Recette exceptionnelle':'Rentrée exceptionnelle';
+ $('srcRow').hidden=pro||S.country!=='MA'||on;
+ const [b1,b2]=$('srcRow').querySelectorAll('button');b1.textContent=rev?'Reçu sur le compte':'Payé par le compte';b2.textContent=rev?'Reçu en espèces':'Payé en espèces';
+ $('catSel').hidden=rev;$('what').hidden=rev?false:$('catSel').value!=='__new';
+ $('what').placeholder=rev?'Prime, remboursement, vente…':'Écris le type : pharmacie, cadeau…';
+ $('save').textContent=on?'Ajouter le retrait':rev?'Ajouter la rentrée':'Ajouter';
+ $('addTitle').textContent=rev?(pro?'Noter une recette exceptionnelle':'Noter une rentrée'):(pro?'Noter une dépense pro':'Noter une dépense');
+}
+document.querySelectorAll('#kindRow button').forEach(b=>b.onclick=()=>{S.kind=b.dataset.kind;wdMode();$('amt').focus()});
 const isWd=cat=>/^retraits?\b/i.test(cat.normalize('NFD').replace(/[\u0300-\u036f]/g,''));
 function setSrc(v){S.src=v;document.querySelectorAll('#srcRow button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===v))}
 document.querySelectorAll('#srcRow button').forEach(b=>b.onclick=()=>setSrc(b.dataset.src));
@@ -696,6 +712,12 @@ function add(){
  const amount=num($('amt').value);
  if(!(amount>0)){$('amt').focus();return}
  const date0=$('date').value||today();
+ if(S.kind==='rev'){
+  const c=curCountry(),what=$('what').value.trim()||'Rentrée exceptionnelle',id=uid();
+  put('tx',id,{type:'rev',exc:true,amount,cur:CUR[c],country:c,cat:what,date:date0,note:'',ts:Date.now(),...(c==='MA'&&S.src==='cash'?{src:'cash'}:{})});
+  S.month=date0.slice(0,7);$('amt').value='';$('what').value='';render();
+  toast(`+ ${fmt(amount,CUR[c])} · ${what}`,()=>{put('tx',id,null);render()});$('amt').focus();return;
+ }
  // Retrait d'espèces au Maroc (choisi dans la liste, ou écrit « Retrait ») : l'argent passe du compte aux espèces.
  const typed=S.what==='__new'?$('what').value.trim():S.what;
  if(!isPro()&&S.country==='MA'&&(S.what==='__wd'||(typed&&isWd(typed)))){
@@ -712,7 +734,7 @@ function add(){
 }
 $('save').onclick=add;
 ['amt','what'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}}));
-$('list').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del,t=S.tx.get(id);put('tx',id,null);render();toast('Dépense supprimée',()=>{put('tx',id,t);render()})});
+$('list').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del,t=S.tx.get(id);put('tx',id,null);render();toast(t.type==='rev'?'Rentrée supprimée':'Supprimé',()=>{put('tx',id,t);render()})});
 
 // ---------- en-tête ----------
 const shift=d=>{const [y,m]=S.month.split('-').map(Number),x=new Date(y,m-1+d,1);S.month=x.getFullYear()+'-'+pad(x.getMonth()+1);$('date').value=S.month===today().slice(0,7)?today():S.month+'-01';render()};
